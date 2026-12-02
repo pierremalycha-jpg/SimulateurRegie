@@ -1,0 +1,138 @@
+// Monte GÉNÉRIQUE, GÉNÉRIQUE_FIN et PUB à partir des fonds vidéo, musiques et voix générés avec Higgsfield
+// (dossier content/higgsfield/, voir higgsfield/SOURCES.md) et de l'habillage dessiné par habillage.html.
+// Les durées restent celles de la version 1.2 (12 s, 11 s, 16,71 s) : la chronologie de l'émission ne change pas.
+// Usage : node content/render_habillage.js <dossier_sortie> [CLIP ...]
+//         node content/render_habillage.js --still CLIP t fichier.png [CLIP t fichier.png ...]   (images de contrôle)
+const { chromium } = require('playwright');
+const { spawn, spawnSync } = require('child_process');
+const fs = require('fs'), path = require('path');
+const HERE = __dirname, HF = path.join(HERE, 'higgsfield'), WORK = path.join(HERE, 'work');
+const LUFS = -19;   // même niveau que les autres clips et les voix de l'émission
+
+// video : morceaux [fichier, début, fin] mis bout à bout à partir de vstart (noir avant / après)
+// audio : { f, at (position dans le clip), from, to, vol, fin, fout, duck (baissé sous la voix) }
+const CLIPS = {
+  GENERIQUE: {
+    dur: 12.0, vstart: 0, video: [['bg_generique.mp4', 0, 12.0]],
+    // on saute 1 s de montée presque muette : l'impact tombe à 7,9 s, avec le titre
+    audio: [{ f: 'music_generique.mp3', at: 0, from: 1.0, to: 12.04, fout: 0.4 }],
+  },
+  GENERIQUE_FIN: {
+    dur: 11.0, vstart: 0, video: [['bg_generique_fin.mp4', 0, 11.0]],
+    audio: [{ f: 'music_fin.mp3', at: 0, from: 0, to: 11.0, fout: 0.8 }],
+  },
+  PUB: {
+    // carton PUBLICITÉ 0 → 2 s, spot 2 → 14,71 s, carton 14,71 → 16,71 s ; coupes du spot calées sur la voix off
+    dur: 16.71, vstart: 2.0, video: [['bg_pub.mp4', 0.39, 4.24], ['bg_pub.mp4', 4.24, 8.16], ['bg_pub.mp4', 8.16, 13.10]],
+    audio: [
+      { f: 'jingle_pub.mp3', at: 0, from: 0, to: 2.0, fout: 0.35 },
+      { f: 'music_pub.mp3', at: 2.0, from: 0.75, to: 13.46, vol: 0.8, fin: 0.2, fout: 0.5, duck: true },
+      { f: 'vo_P1.mp3', at: 3.3, vo: true },
+      { f: 'vo_P2.mp3', at: 8.8, vo: true },
+      { f: 'vo_P3.mp3', at: 11.75, vo: true },
+      { f: 'jingle_pub.mp3', at: 14.71, from: 0, to: 2.0, fout: 0.35 },
+    ],
+  },
+};
+
+function ff(args) {
+  const r = spawnSync('ffmpeg', ['-hide_banner', '-y', ...args], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (r.status !== 0) { console.error(r.stderr); throw new Error('ffmpeg a échoué'); }
+  return r.stderr;
+}
+
+// ---------- son ----------
+function mixAudio(name, C) {
+  const ins = [], parts = [], music = [], voices = [];
+  C.audio.forEach((a, i) => {
+    ins.push('-i', path.join(HF, a.f));
+    let f = `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo`;
+    if (a.to !== undefined) f += `,atrim=${a.from}:${a.to},asetpts=PTS-STARTPTS`;
+    const len = a.to !== undefined ? a.to - a.from : null;
+    if (a.fin) f += `,afade=t=in:d=${a.fin}`;
+    if (a.fout && len) f += `,afade=t=out:st=${(len - a.fout).toFixed(3)}:d=${a.fout}`;
+    if (a.vol) f += `,volume=${a.vol}`;
+    const ms = Math.round(a.at * 1000);
+    f += `,adelay=${ms}|${ms},apad=whole_dur=${C.dur}[a${i}]`;
+    parts.push(f);
+    if (a.vo) voices.push(`[a${i}]`); else if (a.duck) music.push(`[a${i}]`); else parts.push(`[a${i}]anull[s${i}]`);
+  });
+  const others = C.audio.map((a, i) => (!a.vo && !a.duck ? `[s${i}]` : null)).filter(Boolean);
+  let mixIn = [...others];
+  if (voices.length) {
+    parts.push(`${voices.join('')}amix=inputs=${voices.length}:normalize=0,asplit=2[vo1][vo2]`);
+    mixIn.push('[vo1]');
+    if (music.length) {
+      parts.push(`${music.join('')}amix=inputs=${music.length}:normalize=0[mus]`);
+      parts.push('[mus][vo2]sidechaincompress=threshold=0.02:ratio=5:attack=25:release=450:makeup=1[musd]');
+      mixIn.push('[musd]');
+    } else parts.push('[vo2]anullsink');
+  } else mixIn.push(...music);
+  parts.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:normalize=0,atrim=0:${C.dur}[mix]`);
+  const raw = path.join(WORK, `hf_${name}_brut.wav`), out = path.join(WORK, `hf_${name}.wav`);
+  ff([...ins, '-filter_complex', parts.join(';'), '-map', '[mix]', '-ar', '48000', '-c:a', 'pcm_s16le', raw]);
+  // niveau : intégré ramené à LUFS, crêtes limitées à -3 dBFS
+  const m = ff(['-nostats', '-i', raw, '-af', 'ebur128', '-f', 'null', '-']);
+  const I = parseFloat(m.match(/I:\s+(-?[\d.]+) LUFS/g).pop().match(/-?[\d.]+/)[0]);
+  ff(['-i', raw, '-af', `volume=${(LUFS - I).toFixed(2)}dB,alimiter=limit=0.63:attack=3:release=60:level=false`, '-ar', '48000', '-c:a', 'pcm_s16le', out]);
+  fs.unlinkSync(raw);
+  console.log(name, 'son', I.toFixed(1), 'LUFS →', LUFS);
+  return out;
+}
+
+// ---------- image ----------
+function bgFilter(C) {
+  const v = [], segs = [];
+  C.video.forEach(([f, a, b], i) => {
+    v.push('-i', path.join(HF, f));
+    segs.push(`[${i}:v]trim=${a}:${b},setpts=PTS-STARTPTS,fps=25,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p[v${i}]`);
+  });
+  const n = C.video.length;
+  let g = segs.join(';') + ';' + C.video.map((_, i) => `[v${i}]`).join('') + `concat=n=${n}:v=1:a=0[cat]`;
+  g += `;[cat]tpad=start_duration=${C.vstart}:stop_mode=add:stop_duration=${C.dur}:color=black,trim=0:${C.dur},setpts=PTS-STARTPTS[bg]`;
+  return { inputs: v, graph: g, n };
+}
+
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  p.on('pageerror', (e) => console.log('ERREUR PAGE', e.message));
+  await p.goto('file://' + path.join(HERE, 'habillage.html'));
+  await p.evaluate(() => document.fonts.ready);
+  if (process.argv[2] === '--still') {   // image de contrôle : fond vidéo + habillage à l'instant t
+    for (let i = 3; i + 2 < process.argv.length; i += 3) {
+      const [clip, t, out] = [process.argv[i], +process.argv[i + 1], process.argv[i + 2]];
+      const png = out + '.over.png';
+      const url = await p.evaluate(([c, t]) => window.renderFrame(c, t), [clip, t]);
+      fs.writeFileSync(png, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+      const B = bgFilter(CLIPS[clip]);
+      ff([...B.inputs, '-i', png, '-filter_complex', `${B.graph};[bg]trim=start=${t},setpts=PTS-STARTPTS[b2];[b2][${B.n}:v]overlay=format=auto`, '-frames:v', '1', out]);
+      fs.unlinkSync(png);
+    }
+    await b.close(); return;
+  }
+  const out = process.argv[2], clips = process.argv.length > 3 ? process.argv.slice(3) : Object.keys(CLIPS);
+  fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(WORK, { recursive: true });
+  for (const clip of clips) {
+    const C = CLIPS[clip], n = Math.round(C.dur * 25);
+    const wav = mixAudio(clip, C), B = bgFilter(C);
+    const args = ['-hide_banner', '-y', '-v', 'error', ...B.inputs,
+      '-f', 'image2pipe', '-framerate', '25', '-c:v', 'png', '-i', '-', '-i', wav,
+      '-filter_complex', `${B.graph};[bg][${B.n}:v]overlay=format=auto:eof_action=pass,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]`,
+      '-map', '[v]', '-map', `${B.n + 1}:a`,
+      '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-profile:v', 'high', '-g', '12', '-bf', '2',
+      '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-r', '25',
+      '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', String(n / 25), '-movflags', '+faststart', path.join(out, clip + '.mp4')];
+    const proc = spawn('ffmpeg', args, { stdio: ['pipe', 'inherit', 'inherit'] });
+    const done = new Promise((res) => proc.on('close', res));
+    for (let i = 0; i < n; i++) {
+      const url = await p.evaluate(([c, t]) => window.renderFrame(c, t), [clip, i / 25]);
+      const buf = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+      if (!proc.stdin.write(buf)) await new Promise((r) => proc.stdin.once('drain', r));
+    }
+    proc.stdin.end();
+    const code = await done; if (code !== 0) throw new Error(clip + ' : ffmpeg a échoué');
+    console.log(clip, n, 'images');
+  }
+  await b.close();
+})();

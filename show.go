@@ -325,22 +325,24 @@ func nowMs() int64 { return time.Now().UnixMilli() }
 
 func (s *Show) isFoot() bool { return s.cur != nil && s.cur.Kind == "foot" }
 
-func (s *Show) camChannels() []int {
-	if s.app.cfg.AudioOnCams {
-		if s.isFoot() {
-			return []int{1, 2, 3, 4} // la sortie 4 est une caméra pendant le match
-		}
-		return []int{1, 2, 3}
+func (s *Show) voiceChannels() []int { return voiceChannels(s.app.cfg) }
+
+// footChannels : canaux qui reçoivent les sons du stade, selon le même réglage que les voix. « media » (d'origine,
+// un seul désembarqueur sur SDI 4) : la sortie 4, qui est la CAM 4 pendant le match ; « cams » : les 4 caméras.
+func (s *Show) footChannels() []int {
+	switch s.app.cfg.VoiceOutput {
+	case "cams":
+		return []int{1, 2, 3, 4}
+	case "cam1":
+		return []int{1}
 	}
-	return []int{1}
+	return []int{4}
 }
 
-// stopVoices coupe le son du plateau (voix, ou ambiance et sons du stade).
+// stopVoices coupe les voix (ou l'ambiance et les sons du stade) sur tous les canaux
+// (le réglage a pu changer pendant l'émission).
 func (s *Show) stopVoices() {
 	for _, c := range []int{1, 2, 3, 4} {
-		if c == 4 && !s.isFoot() {
-			continue // canal 4 : la couche 20 n'y sert qu'au football
-		}
 		s.app.caspar.Do(fmt.Sprintf("STOP %d-20", c))
 		if s.isFoot() {
 			s.app.caspar.Do(fmt.Sprintf("STOP %d-22", c))
@@ -354,7 +356,7 @@ func (s *Show) startAmbience() {
 	if !s.isFoot() {
 		return
 	}
-	for _, c := range s.camChannels() {
+	for _, c := range s.footChannels() {
 		s.app.caspar.Do(fmt.Sprintf(`PLAY %d-20 "FOOT/FOULE" LOOP`, c))
 	}
 }
@@ -656,7 +658,7 @@ func (s *Show) run() {
 				s.next++
 				switch e.kind {
 				case "line":
-					for _, c := range s.camChannels() {
+					for _, c := range s.voiceChannels() {
 						s.app.caspar.Do(fmt.Sprintf(`PLAY %d-20 "%s/%s"`, c, s.cur.ID, e.item.ID))
 					}
 				case "media":
@@ -668,7 +670,7 @@ func (s *Show) run() {
 				case "sound":
 					// sons du stade (sifflet, clameur) : on ne rattrape pas un son en retard de plus d'une seconde
 					if t-e.t < 1 {
-						for _, c := range s.camChannels() {
+						for _, c := range s.footChannels() {
 							s.app.caspar.Do(fmt.Sprintf(`PLAY %d-%d "%s"`, c, e.layer, e.clip))
 						}
 					}

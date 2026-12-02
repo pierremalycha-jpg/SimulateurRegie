@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"testing"
@@ -75,5 +76,17 @@ func TestFootReplaysFitStoppages(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("aucun ralenti sur 10 matchs")
+	}
+}
+
+// Les sons du stade suivent la sortie des voix : d'origine, la sortie 4 (le seul désembarqueur de la régie).
+func TestFootSoundChannels(t *testing.T) {
+	a := &App{cfg: defaultConfig()}
+	s := &Show{app: a}
+	for v, want := range map[string]string{"media": "[4]", "": "[4]", "cams": "[1 2 3 4]", "cam1": "[1]"} {
+		a.cfg.VoiceOutput = v
+		if got := fmt.Sprint(s.footChannels()); got != want {
+			t.Errorf("voix %q : sons du stade sur %s, attendu %s", v, got, want)
+		}
 	}
 }

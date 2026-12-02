@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -149,15 +150,30 @@ func TestMigrationFromOlderVersions(t *testing.T) {
 		t.Fatalf("migration v2 -> v3 incorrecte : %+v", c)
 	}
 	c = defaultConfig()
-	c.Version, c.Quality, c.FootMinutes, c.FootHud = 3, "high", 0, false
-	if !migrateConfig(&c) || c.Quality != "high" || c.FootMinutes != 8 || !c.FootHud || !c.FootAutoDraw {
-		t.Fatalf("migration v3 -> v4 incorrecte (la qualité choisie doit être gardée) : %+v", c)
+	c.Version, c.Quality, c.FootMinutes, c.FootHud, c.VoiceOutput = 4, "high", 0, false, "cams"
+	if !migrateConfig(&c) || c.Quality != "high" || c.VoiceOutput != "cams" || c.FootMinutes != 8 || !c.FootHud || !c.FootAutoDraw {
+		t.Fatalf("migration v4 -> v5 incorrecte (qualité et sortie des voix doivent être gardées) : %+v", c)
 	}
 	c = defaultConfig()
 	c.Version, c.BufferDepth = 0, 0
 	migrateConfig(&c)
 	if c.BufferDepth != 6 || c.Version != configVersion {
 		t.Fatalf("migration v1 incorrecte : %+v", c)
+	}
+	// v3 -> v4 : les voix passent sur la sortie MÉDIA, la qualité réglée n'est pas touchée
+	c = defaultConfig()
+	c.Version, c.Quality, c.AutoTier, c.AudioOnCams, c.VoiceOutput = 3, "low", 4, true, ""
+	if !migrateConfig(&c) || c.VoiceOutput != "media" || c.Quality != "low" || c.AutoTier != 4 {
+		t.Fatalf("migration v3 -> v4 incorrecte : %+v", c)
+	}
+}
+
+func TestVoiceChannels(t *testing.T) {
+	for v, want := range map[string][]int{"media": {4}, "": {4}, "cams": {1, 2, 3}, "cam1": {1}} {
+		got := voiceChannels(Config{VoiceOutput: v})
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("voix %q : canaux %v, attendu %v", v, got, want)
+		}
 	}
 }
 

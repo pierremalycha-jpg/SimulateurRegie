@@ -3,7 +3,7 @@
 Simulateur de plateau TV pour des étudiants en BTS audiovisuel : 3 caméras virtuelles (large, champ,
 contre-champ) et un flux média (générique, reportage, pub) sortent sur 4 sorties SDI pour s'entraîner à la
 réalisation au mélangeur. Voix de synthèse françaises, émission fournie : « Plein Cadre ».
-Depuis la 1.3 : scénario **Football** (match fictif tiré au sort, 4 caméras : large, serré, ralentis, bord
+Depuis la 1.4 : scénario **Football** (match fictif tiré au sort, 4 caméras : large, serré, ralentis, bord
 terrain/banc ; score + chrono incrustés sur les 4 sorties car vMix ne fait plus le FILL/KEY) et 3 agents
 d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 
@@ -44,13 +44,16 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (2 décembre 2026)
-- Version 1.3 (football + agents) écrite et vérifiée ici seulement : tests Go, faux CasparCG (Node) jouant les
+- Version 1.4 (football + agents) écrite et vérifiée ici seulement : tests Go, faux CasparCG (Node) jouant les
   pages dans Chromium en rendu logiciel. Sur ce banc, une image du stade coûte ~5 fois celle du plateau ; le
-  football n'a jamais tourné sur le PC de la régie.
-- Version 1.2 livrée. **Jamais confirmée sur le vrai matériel** : rien ne peut être testé ici sous Windows,
+  football n'a jamais tourné sur le PC de la régie. Les sons du stade suivent `voice_output` (sortie 4 par défaut).
+- Version 1.3 : tout le son (voix + médias) sur la sortie MÉDIA (SDI 4), réglage `voice_output`
+  (`media` par défaut, `cams`, `cam1`). Demandé par l'utilisateur : il n'a qu'**un seul désembarqueur**,
+  branché sur SDI 4 ; en 1.2 il entendait les médias mais pas les voix (alors sur les caméras).
+- **Jamais confirmée sur le vrai matériel** : rien ne peut être testé ici sous Windows,
   avec CasparCG ou avec une DeckLink ; tout est vérifié contre un faux CasparCG et un rendu logiciel.
 - Retours de la régie : 1.0 = même source sur 2 sorties + saccades ; 1.1 = « ça rame encore » (sans mesures).
-  La cause du doublon n'est pas prouvée. Si la 1.2 saccade encore, demander `logs\performance.csv`.
+  La cause du doublon n'est pas prouvée. Si l'image saccade encore, demander `logs\performance.csv`.
 - Toujours dire clairement ce qui est vérifié ici et ce qui ne l'est pas.
 
 ## Conventions

@@ -202,7 +202,7 @@ func (c *Caspar) writeConfig(dir string) error {
 		if dev := cfg.Outputs[i-1].Device; dev > 0 {
 			fmt.Fprintf(&b, "        <decklink>\n          <device>%d</device>\n          <embedded-audio>%v</embedded-audio>\n          <latency>normal</latency>\n          <keyer>disabled</keyer>\n          <buffer-depth>%d</buffer-depth>\n        </decklink>\n", dev, cfg.EmbeddedAudio, depth)
 		}
-		if cfg.SystemAudio && (i == 1 || i == 4) {
+		if cfg.SystemAudio && (i == 4 || (i == 1 && cfg.VoiceOutput != "media")) {
 			b.WriteString("        <system-audio />\n")
 		}
 		b.WriteString("      </consumers>\n    </channel>\n")
