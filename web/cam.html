@@ -3,9 +3,27 @@
 <style>
 html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
 #c,.view{position:absolute;inset:0;width:100%;height:100%;display:block}
-#ident{display:none;position:absolute;left:4%;bottom:7%;padding:.25em .7em;background:rgba(0,0,0,.72);color:#fff;font:700 3.4vw "Segoe UI",Arial,sans-serif;border-left:.25em solid #ffd400}
-#bars{display:none;position:absolute;inset:0;background:linear-gradient(90deg,#bfbfbf 0 14.2857%,#bfbf00 0 28.5714%,#00bfbf 0 42.857%,#00bf00 0 57.1428%,#bf00bf 0 71.4285%,#bf0000 0 85.7142%,#0000bf 0)}
-#msg{display:none;position:absolute;inset:0;align-items:center;justify-content:center;color:#fff;background:#400;font:600 3vw "Segoe UI",Arial,sans-serif;text-align:center}
+#ident{display:none;position:absolute;left:4%;bottom:7%;padding:.25em .7em;background:rgba(0,0,0,.72);color:#fff;font:700 3.4vw "Segoe UI",Arial,sans-serif;border-left:.25em solid #ffd400;z-index:5}
+#bars{display:none;position:absolute;inset:0;background:linear-gradient(90deg,#bfbfbf 0 14.2857%,#bfbf00 0 28.5714%,#00bfbf 0 42.857%,#00bf00 0 57.1428%,#bf00bf 0 71.4285%,#bf0000 0 85.7142%,#0000bf 0);z-index:6}
+#msg{display:none;position:absolute;inset:0;align-items:center;justify-content:center;color:#fff;background:#400;font:600 3vw "Segoe UI",Arial,sans-serif;text-align:center;z-index:7}
+/* habillage du football : score et chrono, bandeaux, ralenti (dans la zone de sécurité titre) */
+#hud{display:none;position:absolute;inset:0;font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;pointer-events:none;z-index:4}
+#bug{position:absolute;left:5.5%;top:5.5%;display:flex;align-items:stretch;height:2.45vw;font-weight:800;font-size:1.45vw;color:#fff;box-shadow:0 .2vw .6vw rgba(0,0,0,.45)}
+#bug .tm{display:flex;align-items:center;gap:.45vw;background:#14161c;padding:0 .7vw;letter-spacing:.05em}
+#bug .tm i{display:block;width:.42vw;height:1.55vw}
+#bug .sc{display:flex;align-items:center;justify-content:center;min-width:1.9vw;background:#f4f4f4;color:#111;font-size:1.6vw}
+#bug .sep{display:flex;align-items:center;background:#f4f4f4;color:#888;padding:0 .1vw}
+#bug #clk{display:flex;align-items:center;background:#ffd23f;color:#111;padding:0 .75vw;font-variant-numeric:tabular-nums;min-width:4.1vw;justify-content:center}
+#bug #clk.end{background:#e8e8e8}
+#lower{position:absolute;left:5.5%;bottom:9%;display:none;min-width:34%;color:#fff;overflow:hidden}
+#lower .tt{background:#14161c;padding:.35vw 1.1vw .25vw 1.4vw;font-weight:900;font-size:2.3vw;letter-spacing:.04em;border-left:.6vw solid #fff}
+#lower .st{background:rgba(20,22,28,.86);padding:.3vw 1.1vw .4vw 1.4vw;font-weight:600;font-size:1.35vw;letter-spacing:.03em;border-left:.6vw solid #fff}
+#rp{position:absolute;right:5.5%;top:5.5%;display:none;background:#c8102e;color:#fff;font-weight:900;font-size:1.5vw;padding:.35vw 1vw;letter-spacing:.12em}
+#rp b{display:inline-block;width:.75vw;height:.75vw;border-radius:50%;background:#fff;margin-right:.6vw;vertical-align:.1vw}
+#wipe{position:absolute;top:-10%;bottom:-10%;left:0;width:150%;display:none;align-items:center;justify-content:center;background:linear-gradient(90deg,#c8102e 0 6%,#14161c 6% 94%,#ffd23f 94%);transform:skewX(-14deg);color:#fff;font-weight:900;font-size:4.2vw;letter-spacing:.18em}
 </style></head>
-<body><canvas id="c" width="1920" height="1080"></canvas><div id="bars"></div><div id="ident"></div><div id="msg"></div>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<div id="hud"><div id="bug"><span class="tm"><i id="hc"></i><span id="hn">OPC</span></span><span class="sc" id="hs">0</span><span class="sep">-</span><span class="sc" id="as">0</span><span class="tm"><span id="an">ACC</span><i id="ac"></i></span><span id="clk">00:00</span></div>
+<div id="lower"><div class="tt"></div><div class="st"></div></div><div id="rp"><b></b>RALENTI</div><div id="wipe"><span>PLEIN CADRE SPORT</span></div></div>
+<div id="bars"></div><div id="ident"></div><div id="msg"></div>
 <script src="dist/cam.js"></script></body></html>

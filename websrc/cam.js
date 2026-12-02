@@ -1,19 +1,22 @@
 // Page « caméra » : affichée par CasparCG (une par sortie SDI) ou par un navigateur.
+// Deux moteurs : le plateau (scene.js, émission « Plein Cadre ») et le stade (stadium.js, football).
 import * as THREE from 'three';
 import { Studio } from './scene.js';
+import { Stadium, hudModel } from './stadium.js';
 import { connect, showTime, frameClock } from './sync.js';
 
 const q = new URLSearchParams(location.search);
-const id = Math.max(1, Math.min(3, +q.get('id') || 1));
-const msg = document.getElementById('msg');
-const ident = document.getElementById('ident'), bars = document.getElementById('bars');
+const id = Math.max(1, Math.min(4, +q.get('id') || 1));
+const $ = (s) => document.querySelector(s);
+const msg = $('#msg');
+const ident = $('#ident'), bars = $('#bars');
 const fixedT = q.has('t') ? +q.get('t') : null;
 // seules les pages jouées par CasparCG (ou ouvertes avec ?report=1 pour les essais) envoient leurs mesures
 const reporting = fixedT === null && (q.get('src') === 'caspar' || q.has('report'));
 const SDI = { 1: 1, 2: 3, 3: 2, 4: 4 }; // DeckLink Duo 2 : périphérique -> connecteur
 
-// Niveaux de rendu, identiques pour les 3 caméras (pilotés par le simulateur, voir render.go).
-// Le décor étant précalculé, il ne reste que trois leviers : l'anticrénelage des personnages, la cadence
+// Niveaux de rendu, identiques pour toutes les caméras (pilotés par le simulateur, voir render.go).
+// Le décor du plateau étant précalculé, il ne reste que trois leviers : l'anticrénelage, la cadence
 // (div = 2 : une image calculée sur deux, soit 25 images/s parfaitement régulières, comme une caméra 25p)
 // et la définition de travail.
 const TIERS = [
@@ -25,20 +28,23 @@ const TIERS = [
   { aa: false, scale: 0.5, div: 2 }];  // 5  540p, 25 i/s
 const clampTier = (n) => Math.max(0, Math.min(TIERS.length - 1, n | 0));
 let softGpu = false;
-let tier = 0, renderer = null, canvas = document.getElementById('c'), studio = null, state = null, loaded = null, gpu = '';
+let tier = 0, renderer = null, canvas = $('#c'), studio = null, stadium = null, foot = false, state = null, loaded = null, gpu = '', scKey = '';
 let period = 20; // durée d'une trame (ms), d'après le format vidéo
 
 function fail(text) { msg.style.display = 'flex'; msg.textContent = text; }
+const engine = () => (foot ? stadium : studio);
 
 function makeRenderer(aa, cv) {
   // alpha: false -> canevas opaque : le navigateur n'a aucun mélange à faire pour le composer
-  // preserveDrawingBuffer : le canevas garde son image, on ne redessine que la zone des personnages
+  // preserveDrawingBuffer : le canevas garde son image, on ne redessine que la zone des personnages (plateau)
   const r = new THREE.WebGLRenderer({ canvas: cv, antialias: aa, alpha: false, depth: true, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-  // contexte graphique perdu puis rendu par le pilote : on recrée le décor précalculé
-  cv.addEventListener('webglcontextrestored', () => { if (renderer === r && studio) studio.attachRenderer(r); });
+  // contexte graphique perdu puis rendu par le pilote : on recrée ce qui vivait sur la carte graphique
+  cv.addEventListener('webglcontextrestored', () => { if (renderer === r && engine()) engine().attachRenderer(r); });
   r.setPixelRatio(1);
   return r;
 }
+
+function drawOnce(r) { if (foot) stadium.render(r, id); else studio.render(r, id, true); }
 
 function applyTier(n) {
   n = clampTier(n);
@@ -51,8 +57,9 @@ function applyTier(n) {
     try { r2 = makeRenderer(T.aa, cv); } catch (e) { return; }
     const old = renderer, oldCv = canvas;
     r2.setSize(Math.round(1920 * T.scale), Math.round(1080 * T.scale), false);
-    studio.attachRenderer(r2);
-    studio.render(r2, id, true);
+    if (foot) studio.disposeGpu();
+    engine().attachRenderer(r2);
+    drawOnce(r2);
     oldCv.after(cv); oldCv.remove();
     renderer = r2; canvas = cv; tier = n;
     try { old.dispose(); old.forceContextLoss(); } catch (e) { /* sans gravité */ }
@@ -61,6 +68,20 @@ function applyTier(n) {
   tier = n;
   if (!renderer) return;
   renderer.setSize(Math.round(1920 * T.scale), Math.round(1080 * T.scale), false);
+}
+
+// Passage d'un moteur à l'autre : l'ancien libère sa mémoire graphique.
+function setEngine(isFoot) {
+  if (isFoot === foot && (!isFoot || stadium)) return;
+  if (isFoot) {
+    if (!stadium) { stadium = new Stadium(); window.__stadium = stadium; }
+    studio.disposeGpu();
+    stadium.attachRenderer(renderer);
+  } else {
+    if (stadium) stadium.disposeGpu();
+    studio.attachRenderer(renderer);
+  }
+  foot = isFoot;
 }
 
 function start(firstState) {
@@ -83,7 +104,7 @@ function start(firstState) {
   if (firstState) apply(firstState);
   if (fixedT === null) connect(apply);
   requestAnimationFrame(frame);
-  window.__ready = true; window.__studio = studio; window.__info = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, bakes: studio.bakes });
+  window.__ready = true; window.__studio = studio; window.__info = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, bakes: studio.bakes, foot });
   // Contrôle (tools/bench.js) : après un long fonctionnement en redessin partiel, l'image doit être identique,
   // pixel pour pixel, à un redessin complet du même instant. Renvoie le nombre de pixels différents.
   window.__check = () => {
@@ -95,37 +116,90 @@ function start(firstState) {
   };
   // Banc de mesure (tools/bench.js) : coût réel d'une image, rendu forcé jusqu'au bout par une lecture de pixel.
   window.__bench = (n) => {
-    const gl = renderer.getContext(), px = new Uint8Array(4), one = (i) => { studio.update(24 + i * 0.02, true, 1000 + i * 0.02); studio.render(renderer, id, true); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+    const gl = renderer.getContext(), px = new Uint8Array(4), t0s = foot ? stadium.md.m.pre + 60 : 24;
+    const one = (i) => {
+      if (foot) { stadium.frame(t0s + i * 0.04, 1000 + i * 0.04); stadium.render(renderer, id); }
+      else { studio.update(24 + i * 0.02, true, 1000 + i * 0.02); studio.render(renderer, id, true); }
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    };
     for (let i = 0; i < 5; i++) one(i);
-    const t0 = performance.now(); for (let i = 0; i < n; i++) one(i + 5); const frame = (performance.now() - t0) / n;
-    studio.rev++; studio.views[id].key = null; studio.lastMove = -1e9; const t1 = performance.now(); one(0); const bake = performance.now() - t1;
-    return { frame, bake, ...window.__info() };
+    const t0 = performance.now(); for (let i = 0; i < n; i++) one(i + 5); const fr = (performance.now() - t0) / n;
+    let bake = 0;
+    if (!foot) { studio.rev++; studio.views[id].key = null; studio.lastMove = -1e9; const t1 = performance.now(); one(0); bake = performance.now() - t1; }
+    return { frame: fr, bake, ...window.__info() };
   };
 }
 
-async function loadScenario(sid, dur) {
-  const key = sid + '|' + dur;
-  if (!sid || loaded === key) return; loaded = key;
-  try { studio.setScenario(await (await fetch('/api/scenario?id=' + encodeURIComponent(sid))).json()); } catch (e) { loaded = null; }
+async function loadScenario(sh) {
+  const key = sh.scenario + '|' + sh.duration + '|' + (sh.rev || 0);
+  if (!sh.scenario || loaded === key) return; loaded = key;
+  try {
+    const sc = await (await fetch('/api/scenario?id=' + encodeURIComponent(sh.scenario))).json();
+    if (loaded !== key) return; // un autre scénario a été choisi entre-temps
+    const isFoot = sc.kind === 'foot';
+    setEngine(isFoot);
+    if (isFoot) { stadium.setMatch(sc.foot); stadium.setDetail(q.has('detail') ? +q.get('detail') : (state && state.foot && state.foot.detail) || 0); } else studio.setScenario(sc);
+    scKey = sc.id + '#' + (sc.rev || 0);
+  } catch (e) { loaded = null; }
 }
+
 function apply(s) {
   state = s;
   if (s.layout) studio.setLayout(s.layout);
-  loadScenario(s.show && s.show.scenario, s.show && s.show.duration);
+  if (s.show) loadScenario(s.show);
   if (s.render && s.render.fps) period = 1000 / s.render.fps;
-  const c = s.layout && s.layout.cameras.find((k) => k.id === id);
+  if (stadium && s.foot && !q.has('detail')) stadium.setDetail(s.foot.detail || 0);
   ident.style.display = s.overlay && s.overlay.ident ? 'block' : 'none';
   // l'étiquette indique aussi par où ce flux est censé sortir : on voit tout de suite un câble ou un réglage inversé
   const o = s.config && s.config.outputs && s.config.outputs[id - 1];
   const where = o && o.device > 0 ? ` · ${SDI[o.device] ? 'sortie SDI ' + SDI[o.device] : 'DeckLink ' + o.device}` : '';
-  ident.textContent = (c ? `${c.name} — ${c.role}` : `CAM ${id}`) + where;
+  const c = s.layout && s.layout.cameras.find((k) => k.id === id);
+  const fc = s.foot && s.foot.cams && s.foot.cams.find((k) => k.id === id);
+  ident.textContent = (foot && fc ? `${fc.name} — ${fc.role}` : c ? `${c.name} — ${c.role}` : `CAM ${id}`) + where;
   bars.style.display = s.overlay && s.overlay.bars ? 'block' : 'none';
   if (!q.has('tier') && s.render && s.render.tier !== tier) applyTier(s.render.tier);
 }
 
-// Mesure : images réellement calculées par seconde, et part des images arrivées en retard.
-// Rien n'est mesuré pendant les 5 premières secondes (chargement, compilation des shaders).
-let frames = 0, late = 0, lastReport = performance.now() + 5000, lastDrawTs = 0, n = 0;
+// ---------- habillage (football) ----------
+const H = { hud: $('#hud'), bug: $('#bug'), hn: $('#hn'), an: $('#an'), hs: $('#hs'), as: $('#as'), hc: $('#hc'), ac: $('#ac'), clk: $('#clk'), lower: $('#lower'), lt: $('#lower .tt'), ls: $('#lower .st'), rp: $('#rp'), wipe: $('#wipe') };
+// on ne touche au document que si quelque chose change (une fois par seconde pour le chrono)
+const cache = new WeakMap();
+function set(el, prop, v) {
+  let o = cache.get(el); if (!o) cache.set(el, (o = {}));
+  if (o[prop] === v) return; o[prop] = v;
+  if (prop === 'text') el.textContent = v; else if (prop === 'class') el.className = v; else el.style[prop] = v;
+}
+function drawHud(t) {
+  const md = foot && stadium && stadium.md;
+  const on = !!(md && state && state.foot && state.foot.hud !== false);
+  // CAM 3 : signalétique du ralenti et volet de transition (affichés même sans habillage : ils font partie du ralenti)
+  const v = md && id === 3 ? stadium.view(3, t) : null;
+  set(H.hud, 'display', on || (v && v.r) ? 'block' : 'none');
+  if (!md) return;
+  set(H.bug, 'display', on ? 'flex' : 'none');
+  const m = on ? hudModel(md, t) : null, L = m && m.lower;
+  set(H.lower, 'display', L ? 'block' : 'none');
+  if (m) {
+    set(H.hn, 'text', m.teams[0].short); set(H.an, 'text', m.teams[1].short);
+    set(H.hc, 'background', m.teams[0].shirt); set(H.ac, 'background', m.teams[1].shirt);
+    set(H.hs, 'text', String(m.score[0])); set(H.as, 'text', String(m.score[1]));
+    set(H.clk, 'text', m.ended ? 'FIN' : m.clock); set(H.clk, 'class', m.ended ? 'end' : '');
+  }
+  if (L) {
+    set(H.lt, 'text', L.title); set(H.ls, 'text', L.sub); set(H.lt, 'borderLeftColor', L.color); set(H.ls, 'borderLeftColor', L.color);
+    const x = L.u < 0.06 ? (1 - L.u / 0.06) * -110 : L.u > 0.94 ? (L.u - 0.94) / 0.06 * -110 : 0;
+    set(H.lower, 'transform', `translateX(${x.toFixed(1)}%)`);
+  }
+  set(H.rp, 'display', v && v.replay ? 'block' : 'none');
+  let p = -1;
+  if (v && v.r && v.k < 0.6) p = v.k / 0.6; else if (v && v.r && v.k > v.r.dur - 0.6) p = (v.k - (v.r.dur - 0.6)) / 0.6;
+  set(H.wipe, 'display', p >= 0 ? 'flex' : 'none');
+  if (p >= 0) set(H.wipe, 'transform', `translateX(${(-160 + p * 270).toFixed(1)}vw) skewX(-14deg)`);
+}
+
+// Mesure : images réellement calculées par seconde, part des images arrivées en retard, et coût moyen
+// (temps de calcul d'une image dans la page) : l'agent « Ressources » s'en sert pour anticiper.
+let frames = 0, late = 0, lastReport = performance.now() + 5000, lastDrawTs = 0, n = 0, cost = 0, lastT = 0;
 function frame(ts) {
   requestAnimationFrame(frame);
   const div = TIERS[tier].div;
@@ -138,23 +212,37 @@ function frame(ts) {
     if (!softGpu) { renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true); renderer.clearDepth(); renderer.setScissorTest(false); }
     return;
   }
+  const c0 = performance.now();
   const nowMs = frameClock(ts, period * div);
   let wall = nowMs / 1000, t = 0, live = false;
-  if (fixedT !== null) { t = fixedT; live = true; wall = 100 + fixedT + ts / 1000; }
+  if (fixedT !== null) { t = fixedT; live = true; wall = 100 + fixedT + ts / 1000; if (q.has('run')) t += ts / 1000; }
   else if (state) { const st = showTime(state, nowMs); t = st.t; live = st.live; }
-  studio.update(t, live, wall);
-  studio.render(renderer, id, true);
+  lastT = t;
+  if (foot) {
+    stadium.frame(t, wall);
+    stadium.render(renderer, id);
+    drawHud(t);
+  } else if (id === 4) {
+    renderer.setClearColor(0x000000, 1); renderer.clear(); // la CAM 4 ne sert qu'au football
+    drawHud(t);
+  } else {
+    studio.update(t, live, wall);
+    studio.render(renderer, id, true);
+    drawHud(t);
+  }
   const now = performance.now();
+  cost += now - c0;
   if (now >= lastReport) {
     frames++;
     // en retard : l'écart avec l'image précédente dépasse le rythme prévu, ou le calcul a débordé sur l'image suivante
     if ((lastDrawTs && ts - lastDrawTs > period * div * 1.25) || now - ts > period) late++;
     if (now - lastReport >= 2000) {
       const fps = Math.round(frames * 1000 / (now - lastReport)), long = Math.round(late * 100 / Math.max(1, frames));
-      frames = 0; late = 0; lastReport = now;
-      if (reporting) fetch(`/api/camfps?id=${id}&fps=${fps}&tier=${tier}&long=${long}&gpu=${encodeURIComponent(gpu)}`, { method: 'POST' }).catch(() => {});
+      const ms = (cost / Math.max(1, frames)).toFixed(1), heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : 0;
+      frames = 0; late = 0; cost = 0; lastReport = now;
+      if (reporting) fetch(`/api/camfps?id=${id}&fps=${fps}&tier=${tier}&long=${long}&gpu=${encodeURIComponent(gpu)}&sc=${encodeURIComponent(scKey)}&t=${lastT.toFixed(2)}&cost=${ms}&heap=${heap}&eng=${foot ? 'foot' : 'plateau'}`, { method: 'POST' }).catch(() => {});
     }
-  }
+  } else cost = 0;
   lastDrawTs = ts;
 }
 

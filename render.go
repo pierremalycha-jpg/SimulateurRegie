@@ -41,10 +41,37 @@ func tierDiv(t int) int {
 type camRep struct {
 	fps, tier, long int // long = pourcentage d'images arrivées en retard
 	at              time.Time
+	// renseignés par la page (agents) : scénario chargé, moteur, instant affiché, coût d'une image, mémoire
+	sc, eng string
+	t, cost float64
+	want    float64 // instant de l'émission attendu au moment du compte rendu
+	heap    int
+	metaAt  time.Time
+}
+
+// camMeta enregistre ce que la page caméra id affiche et ce que cela lui coûte.
+func (a *App) camMeta(id int, sc, eng string, t, cost float64, heap int) {
+	if id < 1 || id > 4 {
+		return
+	}
+	// instant que l'émission avait au moment même du compte rendu (et non plus tard : pause, saut…)
+	sh := a.show.Snapshot()
+	now := time.Now()
+	want, _ := sh["t"].(float64)
+	if sh["status"] == "playing" {
+		e0, _ := sh["epoch0"].(int64)
+		want = float64(now.UnixMilli()-e0) / 1000
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.render.meta[id]
+	r.sc, r.eng, r.t, r.cost, r.heap, r.metaAt, r.want = sc, eng, t, cost, heap, now, want
+	a.render.meta[id] = r
 }
 
 type renderState struct {
 	reps     map[int]camRep
+	meta     map[int]camRep // dernières informations détaillées de chaque page (agents)
 	gpu      string
 	settle   time.Time // pas de décision avant cette heure (démarrage, changement de niveau)
 	lowSince time.Time
@@ -58,7 +85,7 @@ type renderState struct {
 }
 
 func newRenderState() renderState {
-	return renderState{reps: map[int]camRep{}, fpsAt: map[int]int{}, settle: time.Now().Add(20 * time.Second), tryFrom: -1}
+	return renderState{reps: map[int]camRep{}, meta: map[int]camRep{}, fpsAt: map[int]int{}, settle: time.Now().Add(20 * time.Second), tryFrom: -1}
 }
 
 // renderRestart : CasparCG (re)démarre, on repart de zéro avec une période de stabilisation
@@ -104,6 +131,9 @@ func (a *App) renderSnapshotLocked() map[string]any {
 // camReport enregistre la mesure d'une page caméra. Renvoie true si le niveau de qualité a changé.
 // showPlaying : l'émission est en cours (on évite alors les essais de remontée).
 func (a *App) camReport(id, fps, tier, long int, gpu string, showPlaying bool) bool {
+	if id < 1 || id > 4 {
+		return false
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	r := &a.render

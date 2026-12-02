@@ -42,6 +42,9 @@ type Section struct {
 
 type Scenario struct {
 	ID       string          `json:"id"`
+	Kind     string          `json:"kind,omitempty"` // "" : plateau ; "foot" : match de football
+	Rev      int             `json:"rev,omitempty"`  // numéro du tirage (football)
+	Foot     *Match          `json:"foot,omitempty"`
 	Title    string          `json:"title"`
 	Show     string          `json:"show"`
 	People   json.RawMessage `json:"people"`
@@ -57,10 +60,11 @@ type Clip struct {
 }
 
 type event struct {
-	t    float64
-	kind string // line | media | cue
-	item *Item
-	clip string
+	t     float64
+	kind  string // line | media | cue | sound
+	item  *Item
+	clip  string
+	layer int // sound : couche CasparCG
 }
 
 type MediaState struct {
@@ -86,12 +90,16 @@ type Show struct {
 	t      float64
 	epoch0 int64
 	media  MediaState
+
+	footRev  int // incrémenté à chaque nouveau tirage
+	footSeed int64
 }
 
 var videoExt = map[string]bool{".mp4": true, ".mov": true, ".mxf": true, ".mkv": true, ".webm": true, ".avi": true, ".mpg": true, ".ts": true}
 
 func newShow(a *App) *Show {
 	s := &Show{app: a, scenarios: map[string]*Scenario{}, status: "idle", media: MediaState{Status: "idle"}}
+	s.footSeed = newSeed()
 	s.scan()
 	if len(s.order) > 0 {
 		s.cur = s.scenarios[s.order[0]]
@@ -120,6 +128,7 @@ func (s *Show) scan() {
 	}
 	sort.Slice(s.clips, func(i, j int) bool { return s.clips[i].Name < s.clips[j].Name })
 
+	oldFoot := s.scenarios[footID]
 	s.scenarios = map[string]*Scenario{}
 	s.order = nil
 	dirs, _ := os.ReadDir(s.app.medias)
@@ -139,6 +148,14 @@ func (s *Show) scan() {
 		s.order = append(s.order, sc.ID)
 	}
 	sort.Strings(s.order)
+	// le match de football ne dépend d'aucun fichier : il est tiré au sort ici
+	// (relancer CasparCG ne change pas de match : on garde le tirage en cours)
+	if oldFoot != nil && oldFoot.Foot != nil && int(oldFoot.Foot.Length/60) == s.app.footMinutes() {
+		s.scenarios[footID] = oldFoot
+	} else {
+		s.scenarios[footID] = s.footScenario()
+	}
+	s.order = append(s.order, footID)
 	log.Printf("Contenus : %d scénario(s), %d clip(s) média.", len(s.order), len(s.clips))
 }
 
@@ -208,6 +225,10 @@ func (s *Show) buildEvents() {
 	if s.cur == nil {
 		return
 	}
+	if s.cur.Kind == "foot" {
+		s.events = footSounds(s.cur.Foot)
+		return
+	}
 	lead := float64(s.app.cfg.AudioLeadMs) / 1000
 	var medias []*Item
 	for i := range s.cur.Items {
@@ -263,7 +284,11 @@ func (s *Show) Snapshot() map[string]any {
 	if s.cur != nil {
 		id, dur = s.cur.ID, s.cur.Duration
 	}
-	return map[string]any{"scenario": id, "status": s.status, "t": s.t, "epoch0": s.epoch0, "duration": dur}
+	kind, rev := "", 0
+	if s.cur != nil {
+		kind, rev = s.cur.Kind, s.cur.Rev
+	}
+	return map[string]any{"scenario": id, "status": s.status, "t": s.t, "epoch0": s.epoch0, "duration": dur, "kind": kind, "rev": rev}
 }
 
 func (s *Show) MediaSnapshot() MediaState { s.mu.Lock(); defer s.mu.Unlock(); return s.media }
@@ -274,7 +299,7 @@ func (s *Show) Scenarios() []map[string]any {
 	out := []map[string]any{}
 	for _, id := range s.order {
 		sc := s.scenarios[id]
-		out = append(out, map[string]any{"id": sc.ID, "title": sc.Title, "duration": sc.Duration})
+		out = append(out, map[string]any{"id": sc.ID, "title": sc.Title, "duration": sc.Duration, "kind": sc.Kind})
 	}
 	return out
 }
@@ -298,12 +323,41 @@ func (s *Show) Scenario(id string) *Scenario {
 
 func nowMs() int64 { return time.Now().UnixMilli() }
 
+func (s *Show) isFoot() bool { return s.cur != nil && s.cur.Kind == "foot" }
+
 func (s *Show) voiceChannels() []int { return voiceChannels(s.app.cfg) }
 
-// stopVoices coupe les voix sur tous les canaux (le réglage a pu changer pendant l'émission).
+// footChannels : canaux qui reçoivent les sons du stade, selon le même réglage que les voix. « media » (d'origine,
+// un seul désembarqueur sur SDI 4) : la sortie 4, qui est la CAM 4 pendant le match ; « cams » : les 4 caméras.
+func (s *Show) footChannels() []int {
+	switch s.app.cfg.VoiceOutput {
+	case "cams":
+		return []int{1, 2, 3, 4}
+	case "cam1":
+		return []int{1}
+	}
+	return []int{4}
+}
+
+// stopVoices coupe les voix (ou l'ambiance et les sons du stade) sur tous les canaux
+// (le réglage a pu changer pendant l'émission).
 func (s *Show) stopVoices() {
 	for _, c := range []int{1, 2, 3, 4} {
 		s.app.caspar.Do(fmt.Sprintf("STOP %d-20", c))
+		if s.isFoot() {
+			s.app.caspar.Do(fmt.Sprintf("STOP %d-22", c))
+			s.app.caspar.Do(fmt.Sprintf("STOP %d-23", c))
+		}
+	}
+}
+
+// startAmbience lance la rumeur du stade en boucle (football).
+func (s *Show) startAmbience() {
+	if !s.isFoot() {
+		return
+	}
+	for _, c := range s.footChannels() {
+		s.app.caspar.Do(fmt.Sprintf(`PLAY %d-20 "FOOT/FOULE" LOOP`, c))
 	}
 }
 
@@ -394,6 +448,7 @@ func (s *Show) Play() {
 	}
 	s.epoch0 = nowMs() - int64(s.t*1000)
 	s.status = "playing"
+	s.startAmbience()
 }
 
 func (s *Show) Pause() {
@@ -404,7 +459,9 @@ func (s *Show) Pause() {
 	}
 	s.t = float64(nowMs()-s.epoch0) / 1000
 	s.status = "paused"
-	if m := s.itemAt(s.t, "media"); m != nil && s.media.Status == "playing" {
+	if s.isFoot() {
+		s.stopVoices()
+	} else if m := s.itemAt(s.t, "media"); m != nil && s.media.Status == "playing" {
 		s.app.caspar.Do("PAUSE 4-10")
 		s.media.Status = "paused"
 		s.media.Pos = s.t - m.Start
@@ -420,6 +477,9 @@ func (s *Show) Stop() {
 	s.status = "idle"
 	s.t = 0
 	s.stopVoices()
+	if s.isFoot() && s.app.footAutoDraw() {
+		s.redrawLocked() // nouveau match : les élèves ne peuvent pas prévoir les actions
+	}
 	s.cueUpcoming(0)
 }
 
@@ -436,6 +496,7 @@ func (s *Show) Seek(t float64) {
 	s.setNext()
 	if s.status == "playing" {
 		s.epoch0 = nowMs() - int64(s.t*1000)
+		s.startAmbience()
 	} else {
 		s.status = "paused"
 	}
@@ -448,18 +509,100 @@ func (s *Show) Select(id string) error {
 	if !ok {
 		return fmt.Errorf("scénario inconnu")
 	}
+	s.stopVoices()
+	wasFoot := s.isFoot()
+	if sc.Kind == "foot" && !wasFoot && s.app.footAutoDraw() {
+		s.footSeed = newSeed() // retour au football : un match que personne n'a vu
+		sc = s.footScenario()
+		s.scenarios[footID] = sc
+	}
 	s.cur = sc
 	s.status, s.t = "idle", 0
 	s.buildEvents()
-	s.stopVoices()
+	switch {
+	case s.isFoot():
+		s.app.caspar.Do("STOP 4-10")
+		s.media = MediaState{Status: "idle"}
+		s.loadCam4()
+	case wasFoot:
+		s.app.caspar.Do("STOP 4-10") // la page de la CAM 4 ne doit plus tourner : elle coûterait pour rien
+		s.media = MediaState{Status: "idle"}
+	}
 	s.cueUpcoming(0)
 	return nil
+}
+
+// loadCam4 : pendant le football, le canal 4 joue la page de la CAM 4 au lieu du lecteur média.
+func (s *Show) loadCam4() {
+	s.app.caspar.Do(fmt.Sprintf(`PLAY 4-10 [HTML] "http://127.0.0.1:%d/cam.html?id=4&src=caspar"`, s.app.cfg.HTTPPort))
+}
+
+// IsFoot : le scénario en cours est-il le football ?
+func (s *Show) IsFoot() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.isFoot() }
+
+// ReloadCam4 recharge la page de la CAM 4 (agent de déroulement).
+func (s *Show) ReloadCam4() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.isFoot() {
+		s.loadCam4()
+	}
+}
+
+// StopStrayCam4 arrête une page CAM 4 restée sur le canal 4 hors football (agent « Ressources »)
+// et remet le lecteur média en état.
+func (s *Show) StopStrayCam4() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.isFoot() {
+		return
+	}
+	s.app.caspar.Do("STOP 4-10")
+	s.media = MediaState{Status: "idle"}
+	if s.status != "playing" {
+		s.cueUpcoming(s.t)
+	}
+}
+
+// NewMatch tire un nouveau match (bouton « Nouveau match »).
+func (s *Show) NewMatch() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.redrawLocked()
+	if s.isFoot() {
+		s.status, s.t = "idle", 0
+		s.stopVoices()
+	}
+}
+
+func (s *Show) redrawLocked() {
+	s.footSeed = newSeed()
+	sc := s.footScenario()
+	s.scenarios[footID] = sc
+	if s.isFoot() {
+		s.cur = sc
+		s.buildEvents()
+		s.setNext()
+	}
+}
+
+// FootMatch : le match en cours (nil hors football).
+func (s *Show) FootMatch() *Match {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.isFoot() {
+		return nil
+	}
+	return s.cur.Foot
 }
 
 // ManualMedia : commandes manuelles du lecteur média (hors déroulé automatique).
 func (s *Show) ManualMedia(action, clip string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.isFoot() {
+		return fmt.Errorf("pendant le football, la sortie 4 est la CAM 4 : le lecteur média est désactivé")
+	}
 	switch action {
 	case "play":
 		if s.clip(clip) == nil {
@@ -484,6 +627,13 @@ func (s *Show) ManualMedia(action, clip string) error {
 func (s *Show) OnCasparReady() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.isFoot() {
+		s.loadCam4()
+		if s.status == "playing" {
+			s.startAmbience()
+		}
+		return
+	}
 	if s.status != "playing" {
 		s.cueUpcoming(s.t)
 	}
@@ -517,10 +667,23 @@ func (s *Show) run() {
 				case "cue":
 					s.cueMedia(e.clip)
 					changed = true
+				case "sound":
+					// sons du stade (sifflet, clameur) : on ne rattrape pas un son en retard de plus d'une seconde
+					if t-e.t < 1 {
+						for _, c := range s.footChannels() {
+							s.app.caspar.Do(fmt.Sprintf(`PLAY %d-%d "%s"`, c, e.layer, e.clip))
+						}
+					}
 				}
 			}
 			if t >= s.cur.Duration {
 				s.status, s.t = "idle", 0
+				if s.isFoot() {
+					s.stopVoices()
+					if s.app.footAutoDraw() {
+						s.redrawLocked() // match fini : le suivant sera différent
+					}
+				}
 				changed = true
 			}
 		}

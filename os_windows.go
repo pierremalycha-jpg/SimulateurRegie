@@ -87,3 +87,17 @@ func openBrowser(url string) {
 	}
 	exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
 }
+
+var procGetSystemTimes = kernel32.NewProc("GetSystemTimes")
+
+// cpuTimes : temps processeur cumulés du PC (inactif, total), pour mesurer la charge (agent « Ressources »).
+func cpuTimes() (idle, total uint64, ok bool) {
+	var i, k, u [2]uint32 // FILETIME
+	r, _, _ := procGetSystemTimes.Call(uintptr(unsafe.Pointer(&i)), uintptr(unsafe.Pointer(&k)), uintptr(unsafe.Pointer(&u)))
+	if r == 0 {
+		return 0, 0, false
+	}
+	ft := func(f [2]uint32) uint64 { return uint64(f[1])<<32 | uint64(f[0]) }
+	// le temps « noyau » contient déjà le temps inactif
+	return ft(i), ft(k) + ft(u), true
+}

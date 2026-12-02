@@ -1,6 +1,7 @@
 // Interface de pilotage du simulateur (poste de l'enseignant).
 import * as THREE from 'three';
 import { Studio, STAGE, SENSOR_H, hfovFromFocal, FOCAL_MIN, FOCAL_MAX } from './scene.js';
+import { Stadium, hudModel, PITCH } from './stadium.js';
 import { connect, showTime, post, serverNow } from './sync.js';
 
 const $ = (s) => document.querySelector(s);
@@ -13,7 +14,7 @@ const el = (tag, attrs = {}, ...kids) => {
 const SVGNS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, parent) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.append(e); return e; };
 const mmss = (t) => { t = Math.max(0, Math.round(t)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
-const CAMCOL = { 1: '#ffd23f', 2: '#3fd9c4', 3: '#ff7ad1' };
+const CAMCOL = { 1: '#ffd23f', 2: '#3fd9c4', 3: '#ff7ad1', 4: '#9fe870' };
 const FEED = { cam1: 'CAM 1', cam2: 'CAM 2', cam3: 'CAM 3', media: 'MÉDIA' };
 const SDI = { 1: 1, 2: 3, 3: 2, 4: 4 }; // DeckLink Duo 2 : périphérique -> connecteur
 const TIER = ['1080p à 50 images/s, contours lissés', '1080p à 50 images/s', '1080p à 25 images/s, contours lissés', '1080p à 25 images/s', '720p à 25 images/s', '540p à 25 images/s'];
@@ -34,17 +35,52 @@ try {
 const monitors = [...document.querySelectorAll('.mon[data-cam]')].map((f) => ({ id: +f.dataset.cam, fig: f, ctx: f.querySelector('canvas').getContext('2d'), cap: f.querySelector('figcaption') }));
 monitors.forEach((m) => m.fig.addEventListener('click', () => select(m.id)));
 
-let lastDraw = 0;
+// stade (football) : son propre rendu, créé seulement si l'on choisit le football
+let foot = false, fstadium = null, frenderer = null;
+const fCanvas = document.createElement('canvas'); fCanvas.width = 640; fCanvas.height = 360;
+function ensureStadium() {
+  if (fstadium) return true;
+  try {
+    frenderer = new THREE.WebGLRenderer({ canvas: fCanvas, antialias: true, preserveDrawingBuffer: true });
+    frenderer.setPixelRatio(1); frenderer.setSize(640, 360, false);
+    fstadium = new Stadium(); fstadium.attachRenderer(frenderer);
+    fCanvas.addEventListener('webglcontextrestored', () => fstadium.attachRenderer(frenderer));
+  } catch (e) { console.error(e); return false; }
+  return true;
+}
+
+let lastDraw = 0, mapTick = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const live3d = state && state.caspar.state === 'ready'; // CasparCG calcule déjà les 3 caméras : on ménage la carte graphique
-  if (now - lastDraw < (live3d ? 100 : 38)) return; lastDraw = now;
+  const live3d = state && state.caspar.state === 'ready'; // CasparCG calcule déjà les caméras : on ménage la carte graphique
+  // l'agent « Ressources » peut espacer les aperçus si le PC est chargé
+  const every = live3d ? ((state.agents && state.agents.ui_preview_ms) || 100) : foot ? 50 : 38;
+  if (now - lastDraw < every) return; lastDraw = now;
   const st = state ? showTime(state) : { t: 0, live: false };
-  if (studio) {
+  if (foot && fstadium && fstadium.md) {
+    fstadium.setDetail((state.foot && state.foot.detail) || 0);
+    fstadium.frame(st.t, serverNow() / 1000);
+    for (const m of monitors) { fstadium.render(frenderer, m.id); m.ctx.drawImage(fCanvas, 0, 0); miniHud(m.ctx, m.id, st.t); }
+    if (mapTick++ % 2 === 0) drawPitchMap(st.t);
+  } else if (studio) {
     studio.update(st.t, st.live, serverNow() / 1000);
-    for (const m of monitors) { studio.render(renderer, m.id); m.ctx.drawImage(glCanvas, 0, 0); }
+    for (const m of monitors) { if (m.id <= 3) { studio.render(renderer, m.id); m.ctx.drawImage(glCanvas, 0, 0); } }
   }
   tickTransport(st);
+}
+
+// habillage réduit sur les moniteurs de l'interface (le vrai est incrusté par les pages caméra)
+function miniHud(ctx, id, t) {
+  const md = fstadium.md, on = !state.foot || state.foot.hud !== false;
+  ctx.font = '700 15px "Segoe UI", Arial, sans-serif'; ctx.textBaseline = 'middle';
+  if (on) {
+    const h = hudModel(md, t), txt = `${h.teams[0].short} ${h.score[0]}-${h.score[1]} ${h.teams[1].short}`, clk = h.ended ? 'FIN' : h.clock;
+    const w1 = ctx.measureText(txt).width + 14, w2 = ctx.measureText(clk).width + 12;
+    ctx.fillStyle = 'rgba(20,22,28,.92)'; ctx.fillRect(18, 16, w1, 24); ctx.fillStyle = '#ffd23f'; ctx.fillRect(18 + w1, 16, w2, 24);
+    ctx.fillStyle = '#fff'; ctx.fillText(txt, 25, 29); ctx.fillStyle = '#111'; ctx.fillText(clk, 24 + w1, 29);
+    if (h.lower) { ctx.fillStyle = 'rgba(20,22,28,.9)'; ctx.fillRect(18, 300, 300, 34); ctx.fillStyle = h.lower.color; ctx.fillRect(18, 300, 5, 34); ctx.fillStyle = '#fff'; ctx.fillText(h.lower.title, 30, 317); }
+  }
+  if (id === 3) { const v = fstadium.view(3, t); if (v.replay) { ctx.fillStyle = '#c8102e'; ctx.fillRect(520, 16, 102, 24); ctx.fillStyle = '#fff'; ctx.fillText('● RALENTI', 528, 29); } }
 }
 
 // ---------- plan du plateau ----------
@@ -143,7 +179,7 @@ function select(id) {
 }
 function shotName(h) { return h > 2.6 ? "Plan d'ensemble" : h > 1.6 ? 'Plan large' : h > 1.0 ? 'Plan taille' : h > 0.62 ? 'Plan poitrine' : h > 0.38 ? 'Plan rapproché' : 'Gros plan'; }
 function drawPanel() {
-  const c = cam(); if (!c) return;
+  const c = cam(); if (!c || foot) return;
   const d = Math.hypot(c.tx - c.x, c.tz - c.z, c.th - c.h), fh = SENSOR_H * d / c.focal;
   $('#shotInfo').textContent = `${c.name} — ${shotName(fh)} · distance ${d.toFixed(1)} m · angle ${(hfovFromFocal(c.focal) * 180 / Math.PI).toFixed(0)}°`;
   if (document.activeElement !== $('#iFocal')) $('#iFocal').value = f2s(c.focal);
@@ -184,6 +220,7 @@ $('#bar').addEventListener('click', (e) => {
 
 const people = () => (scenario && scenario.people) || { A: { name: 'A' }, B: { name: 'B' } };
 function buildConducteur() {
+  if (foot) return buildFootConducteur();
   const box = $('#cond'); box.textContent = '';
   const segs = $('#barSegs'); segs.textContent = '';
   if (!scenario) { box.append(el('div', { class: 'sec', text: 'Aucun scénario trouvé dans le dossier « medias ».' })); return; }
@@ -210,6 +247,7 @@ function buildConducteur() {
 let curSec = -1, curLine = '';
 function tickTransport(st) {
   if (!state) return;
+  if (foot && fstadium && fstadium.md) return tickFoot(st);
   const sh = state.show, t = Math.min(st.t, scenario ? scenario.duration : 0);
   $('#tc').textContent = mmss(t); document.querySelector('.tc').classList.toggle('live', sh.status === 'playing');
   $('#btnPlay').textContent = sh.status === 'playing' ? '❚❚ Pause' : sh.status === 'paused' ? '▶ Reprendre' : "▶ Lancer l'émission";
@@ -286,14 +324,19 @@ setInterval(syncMedia, 250);
 
 // ---------- état serveur ----------
 async function loadScenario() {
-  const sh = state.show, key = sh.scenario + '|' + sh.duration;
+  const sh = state.show, key = sh.scenario + '|' + sh.duration + '|' + (sh.rev || 0);
   if (key === scenarioKey) return; scenarioKey = key;
   try { scenario = sh.scenario ? await (await fetch('/api/scenario?id=' + encodeURIComponent(sh.scenario))).json() : null; } catch (e) { scenario = null; scenarioKey = ''; }
-  if (studio) studio.setScenario(scenario);
-  curSec = -2; curLine = '?'; buildConducteur();
+  const isFoot = !!(scenario && scenario.kind === 'foot') && ensureStadium();
+  if (isFoot) { fstadium.setMatch(scenario.foot); buildFootSounds(); } else if (fstadium && foot) fstadium.disposeGpu();
+  foot = isFoot; applyFootUI();
+  if (studio && !isFoot) studio.setScenario(scenario);
+  curSec = -2; curLine = '?'; feedKey = ''; buildConducteur();
 }
 function apply(s) {
   state = s;
+  drawAgents(s.agents);
+  drawFootPanel(s);
   if (!dragging && Date.now() - localEdit > 700) { layout = s.layout; if (studio) studio.setLayout(layout); drawCams(); drawPanel(); }
   loadScenario();
   const sc = $('#scenario'), k = JSON.stringify(s.scenarios);
@@ -314,10 +357,10 @@ function apply(s) {
   else if (c.state === 'ready' && !allOk) { msg = c.message; bad = true; }
   if (s.vmix && c.state !== 'absent') msg = 'vMix est ouvert sur ce PC : s\'il utilise la carte DeckLink, les sorties du simulateur seront refusées. Fermez vMix, puis « Journal » → « Relancer CasparCG ». ' + msg;
   banner.hidden = !msg; banner.textContent = msg; banner.className = 'banner' + (bad ? ' bad' : '');
-  for (const m of monitors) { const cdef = layout && layout.cameras.find((k) => k.id === m.id); const fps = s.camfps && s.camfps[m.id];
+  for (const m of monitors) { const cdef = foot && s.foot ? s.foot.cams.find((k) => k.id === m.id) : layout && layout.cameras.find((k) => k.id === m.id); const fps = s.camfps && s.camfps[m.id];
     m.cap.innerHTML = ''; m.cap.append(el('b', { text: cdef ? cdef.name : 'CAM ' + m.id }), (cdef ? cdef.role : '') + (fps ? ` · sortie ${fps} i/s` : '')); }
   // fluidité : cadence réellement produite par les pages caméra de CasparCG
-  const r = s.render || {}, fl = [1, 2, 3].map((i) => s.camfps && s.camfps[i]).filter((v) => v != null);
+  const r = s.render || {}, fl = (foot ? [1, 2, 3, 4] : [1, 2, 3]).map((i) => s.camfps && s.camfps[i]).filter((v) => v != null);
   const ri = $('#renderInfo');
   if (!fl.length) ri.textContent = c.state === 'ready' ? 'Mesure en cours…' : 'Mesure disponible quand CasparCG tourne.';
   const want = Math.round((r.fps || 50) / (r.tier >= 2 ? 2 : 1)); // niveaux 2 à 5 : 25 images/s
@@ -375,6 +418,14 @@ $('#btnPrint').addEventListener('click', (e) => {
   e.stopPropagation(); if (!scenario) return;
   const a = $('#printArea'); a.textContent = '';
   a.append(el('h1', { text: 'Conducteur — ' + scenario.title }));
+  if (foot) {
+    const tb = el('table', {}, el('tr', {}, ...['N°', 'Début', 'Séquence', 'Source', 'Indications'].map((h) => el('th', { text: h }))));
+    scenario.sections.forEach((s, i) => tb.append(el('tr', {}, el('td', { text: i + 1 }), el('td', { text: mmss(s.start) }), el('td', { text: s.title }), el('td', { text: s.source }), el('td', { text: s.notes }))));
+    const cams = el('table', {}, el('tr', {}, el('th', { text: 'Caméra' }), el('th', { text: 'Rôle' })),
+      ...[['CAM 1 (sortie 1)', 'Plan large depuis la tribune principale : le jeu.'], ['CAM 2 (sortie 2)', 'Plan serré sur le ballon, puis sur le buteur.'], ['CAM 3 (sortie 3)', 'Ralentis : buts, fautes, hors-jeu, grosses occasions (« RALENTI » à l\'image, volet d\'entrée et de sortie). Entre deux ralentis : plan au bord du terrain.'], ['CAM 4 (sortie 4)', 'Bord terrain / bancs : entraîneurs, remplaçants, joueur à terre, tireur de corner, joie du buteur.']].map(([a, b]) => el('tr', {}, el('td', { class: 'who', text: a }), el('td', { text: b }))));
+    a.append(tb, el('h1', { text: 'Les caméras' }), cams, el('p', { text: 'Le match est tiré au sort : les actions (buts, fautes, cartons, corners, remplacements…) ne sont pas connues à l\'avance. Score et chrono sont incrustés sur les 4 caméras.' }));
+    window.print(); return;
+  }
   const tb = el('table', {}, el('tr', {}, ...['N°', 'Début', 'Durée', 'Séquence', 'Source', 'Indications'].map((h) => el('th', { text: h }))));
   scenario.sections.forEach((s, i) => tb.append(el('tr', {}, el('td', { text: i + 1 }), el('td', { text: mmss(s.start) }), el('td', { text: mmss(s.dur) }), el('td', { text: s.title }), el('td', { text: s.source }), el('td', { text: s.notes }))));
   a.append(tb, el('h1', { text: 'Texte de l\'émission' }));
@@ -388,3 +439,172 @@ $('#btnPrint').addEventListener('click', (e) => {
 buildPlan(); buildCams(); select(2);
 connect(apply, (ok) => { if (!ok) { $('#caspar').textContent = 'Simulateur déconnecté'; $('#caspar').className = 'pill bad'; } });
 requestAnimationFrame(frame);
+
+// ================= football =================
+function applyFootUI() {
+  const f = foot;
+  $('#plan').toggleAttribute('hidden', f); $('#pitchmap').toggleAttribute('hidden', !f); // (SVG : pas de propriété « hidden »)
+  $('#footPanel').hidden = !f; $('#plateauPanel').hidden = f;
+  $('#monMedia').hidden = f; $('#mediaPanel').hidden = f; document.querySelector('.mon[data-cam="4"]').hidden = !f;
+  if (f) $('#warn180').hidden = true;
+  $('#planTitle').textContent = f ? 'Plan du terrain' : 'Plan du plateau';
+  $('#planHint').textContent = f ? 'En direct : joueurs, ballon et ce que cadre chaque caméra.' : 'Glisser une caméra pour la déplacer, glisser son point de visée pour la cadrer.';
+  if (f) buildPitchMap();
+  if (!f) stopFootAudio();
+}
+
+$('#btnNewMatch').addEventListener('click', () => post('/api/foot', { action: 'new' }));
+$('#footMinutes').addEventListener('change', (e) => post('/api/foot', { minutes: +e.target.value }));
+$('#ckAutoDraw').addEventListener('change', (e) => post('/api/foot', { autodraw: e.target.checked }));
+$('#ckHud').addEventListener('change', (e) => post('/api/foot', { hud: e.target.checked }));
+
+function drawFootPanel(s) {
+  const f = s.foot; if (!f) return;
+  if (document.activeElement !== $('#footMinutes')) $('#footMinutes').value = String(f.minutes);
+  $('#ckAutoDraw').checked = !!f.autodraw; $('#ckHud').checked = f.hud !== false;
+  if (foot && f.seed) $('#matchInfo').textContent = `Match n° ${f.seed} — ${f.minutes} min de jeu. Les actions sont tirées au sort${f.autodraw ? ' ; un nouveau match est tiré à chaque remise à zéro' : ''}.`;
+}
+
+// ---------- plan du terrain ----------
+const pm = $('#pitchmap');
+let pmDots = null, pmCams = null, pmBall = null;
+function buildPitchMap() {
+  if (pmDots || !fstadium || !fstadium.md) { if (pmDots) colorDots(); return; }
+  const g = svg('g', {}, pm), W = 0.25, line = { fill: 'none', stroke: '#e8eaf0', 'stroke-width': W, opacity: 0.55 };
+  svg('rect', { x: -60, y: -42, width: 120, height: 84, fill: '#1d3b1f' }, g);
+  for (let k = -10; k < 10; k += 2) svg('rect', { x: k * 5.25, y: -34, width: 5.25, height: 68, fill: '#22462a' }, g);
+  svg('rect', { x: -52.5, y: -34, width: 105, height: 68, ...line }, g);
+  svg('line', { x1: 0, y1: -34, x2: 0, y2: 34, ...line }, g); svg('circle', { cx: 0, cy: 0, r: 9.15, ...line }, g);
+  for (const sx of [-1, 1]) {
+    svg('rect', { x: sx > 0 ? 36 : -52.5, y: -20.16, width: 16.5, height: 40.32, ...line }, g);
+    svg('rect', { x: sx > 0 ? 47 : -52.5, y: -9.16, width: 5.5, height: 18.32, ...line }, g);
+    svg('rect', { x: sx > 0 ? 52.5 : -54.5, y: -3.66, width: 2, height: 7.32, fill: '#e8eaf0', opacity: 0.8 }, g);
+  }
+  const t = svg('text', { x: 0, y: 44, 'text-anchor': 'middle', 'font-size': 2.6, fill: '#667085' }, g); t.textContent = 'TRIBUNE PRINCIPALE — CAMÉRAS';
+  const bt = svg('text', { x: 0, y: 39.5, 'text-anchor': 'middle', 'font-size': 2, fill: '#667085' }, g); bt.textContent = 'bancs de touche';
+  pmCams = {};
+  for (const id of [1, 2, 3, 4]) {
+    const cg = svg('g', {}, pm), col = CAMCOL[id];
+    const cone = svg('polygon', { fill: col, opacity: 0.12 }, cg), dot = svg('circle', { r: 1.4, fill: col, stroke: '#0a0c10', 'stroke-width': 0.3 }, cg);
+    const lb = svg('text', { 'font-size': 2.6, 'font-weight': 700, fill: col, 'text-anchor': 'middle' }, cg); lb.textContent = id;
+    pmCams[id] = { cone, dot, lb };
+  }
+  const dg = svg('g', {}, pm);
+  pmDots = fstadium.md.m.people.map(() => svg('circle', { r: 1.0, 'stroke-width': 0.25, stroke: '#0a0c10' }, dg));
+  pmBall = svg('circle', { r: 0.7, fill: '#fff', stroke: '#000', 'stroke-width': 0.2 }, dg);
+  colorDots();
+}
+function colorDots() { fstadium.md.m.people.forEach((p, i) => pmDots[i] && pmDots[i].setAttribute('fill', p.shirt)); }
+const _pp = { x: 0, z: 0 }, _bb = { x: 0, y: 0, z: 0 }, _dir = new THREE.Vector3();
+function drawPitchMap(t) {
+  if (!pmDots) return;
+  const md = fstadium.md;
+  if (pmDots.length !== md.P) { pm.textContent = ''; pmDots = null; buildPitchMap(); return; }
+  for (let i = 0; i < md.P; i++) {
+    const vis = md.pos(i, t, _pp);
+    pmDots[i].setAttribute('visibility', vis ? 'visible' : 'hidden');
+    if (vis) { pmDots[i].setAttribute('cx', _pp.x.toFixed(2)); pmDots[i].setAttribute('cy', _pp.z.toFixed(2)); }
+  }
+  md.ball(t, _bb); pmBall.setAttribute('visibility', _bb.y >= 0 ? 'visible' : 'hidden'); pmBall.setAttribute('cx', _bb.x.toFixed(2)); pmBall.setAttribute('cy', _bb.z.toFixed(2));
+  for (const id of [1, 2, 3, 4]) {
+    const c = fstadium.cams[id], e = pmCams[id]; if (!c) continue;
+    const x = c.position.x, z = c.position.z, R = 70;
+    c.getWorldDirection(_dir); const a = Math.atan2(_dir.z, _dir.x), h = Math.atan(Math.tan(THREE.MathUtils.degToRad(c.fov) / 2) * c.aspect);
+    e.cone.setAttribute('points', `${x},${z} ${x + Math.cos(a - h) * R},${z + Math.sin(a - h) * R} ${x + Math.cos(a + h) * R},${z + Math.sin(a + h) * R}`);
+    e.dot.setAttribute('cx', x); e.dot.setAttribute('cy', z); e.lb.setAttribute('x', x + (id === 2 ? 2.6 : id === 1 ? -2.6 : 0)); e.lb.setAttribute('y', z + (id >= 3 ? -2 : 3.6));
+  }
+}
+
+// ---------- conducteur et fil du match ----------
+let feedKey = '';
+const FEEDK = { goal: 'goal', penalty: 'penalty', yellow: 'yellow', sub: 'sub', offside: 'offside', foul: 'foul', save: 'save', wide: 'wide', corner: 'corner', kickoff: 'kickoff', end: 'end' };
+function buildFootConducteur() {
+  const box = $('#cond'); box.textContent = '';
+  const segs = $('#barSegs'); segs.textContent = '';
+  $('#tcTotal').textContent = '/ ' + mmss(scenario.duration);
+  scenario.sections.forEach((s, i) => {
+    const seg = el('i', { class: s.kind === 'foot' ? 'plateau' : s.kind, title: s.title }); seg.style.left = (s.start / scenario.duration * 100) + '%'; seg.style.width = (s.dur / scenario.duration * 100) + '%'; segs.append(seg);
+    const sec = el('div', { class: 'sec ' + (s.kind === 'foot' ? 'plateau' : s.kind), 'data-i': i },
+      el('div', { class: 'h' }, el('span', { class: 'n', text: i + 1 }), el('span', { class: 't', text: s.title }), el('span', { class: 'src', text: s.source || '—' }),
+        el('span', { class: 'time', text: `${mmss(s.start)} · ${mmss(s.dur)}` })),
+      s.notes ? el('div', { class: 'notes', text: s.notes }) : null);
+    sec.addEventListener('click', () => post('/api/show', { action: 'seek', t: s.start }));
+    box.append(sec);
+  });
+  box.append(el('div', { class: 'panel-title', style: 'margin:10px 0 0 8px' }, 'Fil du match ', el('span', { class: 'hint', text: 'les actions apparaissent quand elles ont eu lieu ; cliquer pour revoir' })), el('div', { class: 'feed', id: 'feed' }));
+}
+function drawFeed(t, active) {
+  const md = fstadium.md, m = md.m;
+  const evs = active ? md.events.filter((e) => e.t <= t && FEEDK[e.k] && (e.big || e.k === 'corner')) : [];
+  const key = evs.length + '|' + m.seed;
+  if (key === feedKey) return; feedKey = key;
+  const box = $('#feed'); if (!box) return; box.textContent = '';
+  if (!evs.length) { box.append(el('div', { class: 'ev' }, el('b', { text: '' }), el('span', { text: active ? 'Rien de notable pour l\'instant.' : 'Le fil se remplit pendant le match.' }))); return; }
+  for (const e of evs.slice().reverse()) {
+    const min = e.t < m.pre ? '—' : `${Math.min(Math.floor((e.t - m.pre) / 60) + 1, Math.ceil(m.length / 60))}'`;
+    const row = el('div', { class: 'ev ' + e.k, title: 'Revoir cette action (reprise 6 s avant)' }, el('b', { text: min }), el('span', { text: e.text }));
+    row.addEventListener('click', () => post('/api/show', { action: 'seek', t: Math.max(0, e.t - 6) }));
+    box.append(row);
+  }
+}
+function tickFoot(st) {
+  const sh = state.show, md = fstadium.md, m = md.m, t = Math.min(st.t, scenario.duration), active = sh.status !== 'idle';
+  $('#tc').textContent = mmss(t); document.querySelector('.tc').classList.toggle('live', sh.status === 'playing');
+  $('#btnPlay').textContent = sh.status === 'playing' ? '❚❚ Pause' : sh.status === 'paused' ? '▶ Reprendre' : '▶ Lancer le match';
+  $('#barPos').style.left = (t / scenario.duration * 100) + '%';
+  let si = -1; if (active) scenario.sections.forEach((s, i) => { if (t >= s.start) si = i; });
+  if (si !== curSec) { curSec = si; document.querySelectorAll('#cond .sec').forEach((e, i) => { e.classList.toggle('cur', i === si); e.classList.toggle('done', si >= 0 && i < si); }); }
+  drawFeed(t, active);
+  const who = $('#nowWho'), text = $('#nowText'), next = $('#nextMedia');
+  const h = hudModel(md, t);
+  if (!active) { who.textContent = 'Avant-match'; text.textContent = 'Les caméras tournent : vous pouvez vérifier vos sources. Le match n\'est connu de personne.'; }
+  else if (t < m.pre) { who.textContent = 'Avant-match'; text.textContent = `Coup d'envoi dans ${Math.max(0, Math.ceil(m.pre - t))} s`; }
+  else {
+    who.textContent = `${h.ended ? 'Fin du match' : 'Match ' + h.clock} — ${m.teams[0].short} ${h.score[0]}-${h.score[1]} ${m.teams[1].short}`;
+    const last = md.events.filter((e) => e.big && e.t <= t && t - e.t < 12).pop();
+    text.textContent = last ? last.text : 'Jeu en cours.';
+  }
+  next.className = 'next'; next.textContent = '';
+  if (active) {
+    const cur = md.replayAt(t), up = md.replays.find((r) => r.start > t && r.start - t <= 4);
+    if (cur) { next.className = 'next replay'; next.textContent = `${cur.title} à l'antenne sur la CAM 3 — retour au direct dans ${Math.max(0, Math.ceil(cur.start + cur.dur - t))} s`; }
+    else if (up) { next.className = 'next soon'; next.textContent = `Ralenti prêt sur la CAM 3 : il part dans ${Math.ceil(up.start - t)} s`; }
+  }
+  footAudio(st, t);
+}
+
+// ---------- écoute du stade sur ce poste (mode démonstration) ----------
+let fSounds = [], fSoundT = -1, amb = null;
+function buildFootSounds() {
+  const m = fstadium.md.m; fSounds = [];
+  for (const a of m.acts) if (a.k === 'whistle' && m.people[a.w] && m.people[a.w].role === 'ref') fSounds.push({ t: a.t, f: a.d > 1.5 ? 'SIFFLET_FIN' : 'SIFFLET' });
+  for (const e of m.events) { if (e.k === 'goal') fSounds.push({ t: e.t, f: 'BUT' }); else if ((e.k === 'wide' || e.k === 'save') && e.big) fSounds.push({ t: e.t + (e.k === 'wide' ? 0.9 : 0), f: 'OOH' }); }
+  fSounds.sort((a, b) => a.t - b.t); fSoundT = -1;
+}
+function stopFootAudio() { if (amb) { amb.pause(); amb = null; } }
+function footAudio(st, t) {
+  const want = (listen === null ? state.caspar.state !== 'ready' : listen) && st.live;
+  if (!want) { stopFootAudio(); fSoundT = t; return; }
+  if (!amb) { amb = new Audio('/medias/FOOT/FOULE.wav'); amb.loop = true; amb.volume = 0.8; amb.play().catch(() => {}); }
+  if (fSoundT >= 0 && t > fSoundT) for (const s of fSounds) if (s.t > fSoundT && s.t <= t && t - s.t < 1) new Audio(`/medias/FOOT/${s.f}.wav`).play().catch(() => {});
+  fSoundT = t;
+}
+
+// ---------- agents ----------
+function drawAgents(ag) {
+  const box = $('#agents'), badge = $('#agentsBadge');
+  if (!ag) { box.textContent = ''; badge.hidden = true; return; }
+  const k = JSON.stringify(ag); if (box.dataset.k === k) return; box.dataset.k = k; box.textContent = '';
+  for (const a of [ag.dero, ag.res]) {
+    const n = a.note >= 0 ? `${a.note}/10` : '–';
+    box.append(el('div', { class: 'ag ' + a.status, title: a.role },
+      el('div', { class: 'h' }, el('b', { text: 'Agent ' + a.name }), el('span', { class: 'st', text: { veille: 'en veille', ok: 'tout va bien', attention: 'intervient', alerte: 'à vérifier' }[a.status] || a.status }), el('span', { class: 'n', text: n, title: 'Note du superviseur' })),
+      el('div', { class: 's', text: a.summary }),
+      a.note >= 0 && a.note < 10 && a.why ? el('div', { class: 'w', text: 'Superviseur : ' + a.why }) : null,
+      a.actions && a.actions.length ? el('div', { class: 'a', text: 'Dernière action : ' + a.actions[0] }) : null));
+  }
+  box.append(el('div', { class: 'sup', text: ag.sup || '' }));
+  const notes = [ag.dero.note, ag.res.note].filter((v) => v >= 0);
+  badge.hidden = !foot || !notes.length;
+  if (notes.length) { const lo = Math.min(...notes); badge.textContent = `Agents ${lo}/10`; badge.title = ag.sup; badge.className = 'pill ' + (lo >= 9 ? 'ok' : lo >= 7 ? 'wait' : 'bad'); }
+}

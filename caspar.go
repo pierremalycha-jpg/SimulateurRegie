@@ -602,7 +602,11 @@ func (c *Caspar) Restart() {
 func (c *Caspar) ApplyOverlay(ov Overlay) {
 	base := fmt.Sprintf("http://127.0.0.1:%d", c.app.cfg.HTTPPort)
 	if ov.Bars || ov.Ident {
-		c.Do(fmt.Sprintf(`PLAY 4-12 [HTML] "%s/slate.html?bars=%d&label=%s"`, base, b2i(ov.Bars), "M%C3%89DIA"))
+		label := "M%C3%89DIA"
+		if c.app.show != nil && c.app.show.IsFoot() {
+			label = "CAM%204%20%E2%80%94%20Bord%20terrain" // pendant le football, la sortie 4 est une caméra
+		}
+		c.Do(fmt.Sprintf(`PLAY 4-12 [HTML] "%s/slate.html?bars=%d&label=%s"`, base, b2i(ov.Bars), label))
 	} else {
 		c.Do("STOP 4-12")
 	}

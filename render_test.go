@@ -150,6 +150,11 @@ func TestMigrationFromOlderVersions(t *testing.T) {
 		t.Fatalf("migration v2 -> v3 incorrecte : %+v", c)
 	}
 	c = defaultConfig()
+	c.Version, c.Quality, c.FootMinutes, c.FootHud, c.VoiceOutput = 4, "high", 0, false, "cams"
+	if !migrateConfig(&c) || c.Quality != "high" || c.VoiceOutput != "cams" || c.FootMinutes != 8 || !c.FootHud || !c.FootAutoDraw {
+		t.Fatalf("migration v4 -> v5 incorrecte (qualité et sortie des voix doivent être gardées) : %+v", c)
+	}
+	c = defaultConfig()
 	c.Version, c.BufferDepth = 0, 0
 	migrateConfig(&c)
 	if c.BufferDepth != 6 || c.Version != configVersion {

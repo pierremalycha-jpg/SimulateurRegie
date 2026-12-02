@@ -9,6 +9,7 @@ build/RegieSim.exe
 build/regiesim-linux
 build/bench.json
 build/medias/SYSTEM/
+build/medias/FOOT/
 build/casparcg/
 dist/
 content/work/render.log

@@ -3,6 +3,9 @@
 Simulateur de plateau TV pour des étudiants en BTS audiovisuel : 3 caméras virtuelles (large, champ,
 contre-champ) et un flux média (générique, reportage, pub) sortent sur 4 sorties SDI pour s'entraîner à la
 réalisation au mélangeur. Voix de synthèse françaises, émission fournie : « Plein Cadre ».
+Depuis la 1.5 : scénario **Football** (match fictif tiré au sort, 4 caméras : large, serré, ralentis, bord
+terrain/banc ; score + chrono incrustés sur les 4 sorties car vMix ne fait plus le FILL/KEY) et 3 agents
+d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 
 ## L'utilisateur et sa régie
 - L'utilisateur est enseignant, pas développeur. Lui répondre en français, pas à pas ; il rapporte les
@@ -23,9 +26,16 @@ réalisation au mélangeur. Voix de synthèse françaises, émission fournie : �
 - `websrc/scene.js` : moteur 3D (three.js). Le décor est précalculé une fois par caméra (image + profondeur),
   seuls les personnages sont dessinés à chaque image, dans la zone de l'écran où ils se trouvent.
   `websrc/cam.js` : page jouée par CasparCG (une par sortie). `websrc/ui.js` + `web/index.html` : interface.
+- Football : `foot.go` (simulation du match à 10 Hz, graine aléatoire, ralentis, programme CAM 4, `Check()`),
+  `footshow.go` (scénario « FOOT » intégré, sons du stade fabriqués dans `medias/FOOT`, `/api/foot`),
+  `websrc/stadium.js` (stade + 4 caméras automatiques + habillage ; tout est fonction du temps de l'émission,
+  un ralenti = lecture d'un instant passé). Pendant le football, le canal 4 joue `cam.html?id=4` au lieu du
+  lecteur média. `agents.go` : agents Déroulement / Ressources (niveau de détail `foot_detail` 0-3) /
+  Superviseur, notes dans `logs/agents.csv`. `.claude/agents/` : les mêmes rôles pour les relectures de code.
 - `content/` : fabrication des contenus (voix, musiques, clips). Voix et habillage générés avec Higgsfield
   dans `content/higgsfield/` (voir `SOURCES.md`). `build/medias/` : voix et clips livrés.
-- `tools/bench.js` : banc de mesure du moteur 3D sur rendu logiciel.
+- `tools/bench.js` : banc de mesure du moteur 3D sur rendu logiciel ; `tools/benchfoot.js` : idem pour le
+  football (simulateur lancé à côté).
 
 ## Commandes
 - `npm install` puis `./build.sh` : construit `web/dist` et `build/RegieSim.exe` (+ `build/regiesim-linux`).
@@ -35,6 +45,10 @@ réalisation au mélangeur. Voix de synthèse françaises, émission fournie : �
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (2 décembre 2026)
+- Version 1.5 (football + agents) écrite et vérifiée ici seulement : tests Go, faux CasparCG (Node) jouant les
+  pages dans Chromium en rendu logiciel. Sur ce banc, une image du stade coûte ~5 fois celle du plateau ; le
+  football n'a jamais tourné sur le PC de la régie. Les sons du stade suivent `voice_output` (sortie 4 par défaut).
+  configVersion 5 (football).
 - Version 1.4 : toutes les voix (plateau + reportage) générées avec Higgsfield / Eleven v4 (Celine, Marcus, Callum,
   Ines), à -19 LUFS ; émission 275 s. Génériques et pub déjà refaits avec Higgsfield juste avant.
   Mise à jour en régie : remplacer aussi `medias\ETOILES` et `medias\CLIPS`. Pas de nouveau réglage (configVersion inchangé).
