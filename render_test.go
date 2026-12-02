@@ -224,3 +224,11 @@ func TestScore(t *testing.T) {
 		t.Fatalf("50 images/s sans retard : 10 attendu, obtenu %v", p.Score)
 	}
 }
+
+func TestMigrationToV6(t *testing.T) {
+	c := defaultConfig()
+	c.Version, c.FootDetail, c.FootCommentary, c.Quality = 5, 0, false, "low"
+	if !migrateConfig(&c) || !c.FootCommentary || c.FootDetail != 1 || c.Quality != "low" {
+		t.Fatalf("migration v5 -> v6 incorrecte : %+v", c)
+	}
+}

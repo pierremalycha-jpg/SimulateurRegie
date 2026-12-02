@@ -46,6 +46,14 @@ function makeRenderer(aa, cv) {
 
 function drawOnce(r) { if (foot) stadium.render(r, id); else studio.render(r, id, true); }
 
+// Football : la définition de travail baisse aussi avec le niveau de détail du stade (agent « Ressources ») ;
+// le navigateur agrandit l'image au format 1920x1080. C'est le levier le plus efficace : sur un terrain
+// filmé de loin, une image calculée en 1536x864 et agrandie se distingue à peine.
+const FOOT_SCALE = [1, 0.8, 2 / 3, 0.5];
+let detail = 0;
+const workScale = (T) => (foot ? Math.min(T.scale, FOOT_SCALE[Math.max(0, Math.min(3, detail))]) : T.scale);
+function resize(r, T) { const k = workScale(T); r.setSize(Math.round(1920 * k), Math.round(1080 * k), false); }
+
 function applyTier(n) {
   n = clampTier(n);
   const T = TIERS[n];
@@ -56,7 +64,7 @@ function applyTier(n) {
     let r2;
     try { r2 = makeRenderer(T.aa, cv); } catch (e) { return; }
     const old = renderer, oldCv = canvas;
-    r2.setSize(Math.round(1920 * T.scale), Math.round(1080 * T.scale), false);
+    resize(r2, T);
     if (foot) studio.disposeGpu();
     engine().attachRenderer(r2);
     drawOnce(r2);
@@ -67,7 +75,14 @@ function applyTier(n) {
   }
   tier = n;
   if (!renderer) return;
-  renderer.setSize(Math.round(1920 * T.scale), Math.round(1080 * T.scale), false);
+  resize(renderer, T);
+}
+
+function setDetail(n) {
+  if (n === detail && stadium && stadium.detail === n) return;
+  detail = n;
+  if (stadium) stadium.setDetail(n);
+  if (renderer) resize(renderer, TIERS[tier]);
 }
 
 // Passage d'un moteur à l'autre : l'ancien libère sa mémoire graphique.
@@ -138,7 +153,8 @@ async function loadScenario(sh) {
     if (loaded !== key) return; // un autre scénario a été choisi entre-temps
     const isFoot = sc.kind === 'foot';
     setEngine(isFoot);
-    if (isFoot) { stadium.setMatch(sc.foot); stadium.setDetail(q.has('detail') ? +q.get('detail') : (state && state.foot && state.foot.detail) || 0); } else studio.setScenario(sc);
+    if (isFoot) { stadium.setMatch(sc.foot); setDetail(q.has('detail') ? +q.get('detail') : (state && state.foot && state.foot.detail) || 0); } else studio.setScenario(sc);
+    if (renderer) resize(renderer, TIERS[tier]); // plateau : définition pleine ; football : selon le détail
     scKey = sc.id + '#' + (sc.rev || 0);
   } catch (e) { loaded = null; }
 }
@@ -148,7 +164,7 @@ function apply(s) {
   if (s.layout) studio.setLayout(s.layout);
   if (s.show) loadScenario(s.show);
   if (s.render && s.render.fps) period = 1000 / s.render.fps;
-  if (stadium && s.foot && !q.has('detail')) stadium.setDetail(s.foot.detail || 0);
+  if (stadium && s.foot && !q.has('detail')) setDetail(s.foot.detail || 0);
   ident.style.display = s.overlay && s.overlay.ident ? 'block' : 'none';
   // l'étiquette indique aussi par où ce flux est censé sortir : on voit tout de suite un câble ou un réglage inversé
   const o = s.config && s.config.outputs && s.config.outputs[id - 1];
@@ -161,7 +177,7 @@ function apply(s) {
 }
 
 // ---------- habillage (football) ----------
-const H = { hud: $('#hud'), bug: $('#bug'), hn: $('#hn'), an: $('#an'), hs: $('#hs'), as: $('#as'), hc: $('#hc'), ac: $('#ac'), clk: $('#clk'), lower: $('#lower'), lt: $('#lower .tt'), ls: $('#lower .st'), rp: $('#rp'), wipe: $('#wipe') };
+const H = { hud: $('#hud'), bug: $('#bug'), hn: $('#hn'), an: $('#an'), hs: $('#hs'), as: $('#as'), hc: $('#hc'), ac: $('#ac'), clk: $('#clk'), lower: $('#lower'), lt: $('#lower .tt'), ls: $('#lower .st'), rp: $('#rp') };
 // on ne touche au document que si quelque chose change (une fois par seconde pour le chrono)
 const cache = new WeakMap();
 function set(el, prop, v) {
@@ -172,7 +188,7 @@ function set(el, prop, v) {
 function drawHud(t) {
   const md = foot && stadium && stadium.md;
   const on = !!(md && state && state.foot && state.foot.hud !== false);
-  // CAM 3 : signalétique du ralenti et volet de transition (affichés même sans habillage : ils font partie du ralenti)
+  // CAM 3 : signalétique « RALENTI » (affichée même sans habillage : elle fait partie du ralenti)
   const v = md && id === 3 ? stadium.view(3, t) : null;
   set(H.hud, 'display', on || (v && v.r) ? 'block' : 'none');
   if (!md) return;
@@ -190,11 +206,8 @@ function drawHud(t) {
     const x = L.u < 0.06 ? (1 - L.u / 0.06) * -110 : L.u > 0.94 ? (L.u - 0.94) / 0.06 * -110 : 0;
     set(H.lower, 'transform', `translateX(${x.toFixed(1)}%)`);
   }
+  // pas de volet animé : les élèves font eux-mêmes la transition au mélangeur
   set(H.rp, 'display', v && v.replay ? 'block' : 'none');
-  let p = -1;
-  if (v && v.r && v.k < 0.6) p = v.k / 0.6; else if (v && v.r && v.k > v.r.dur - 0.6) p = (v.k - (v.r.dur - 0.6)) / 0.6;
-  set(H.wipe, 'display', p >= 0 ? 'flex' : 'none');
-  if (p >= 0) set(H.wipe, 'transform', `translateX(${(-160 + p * 270).toFixed(1)}vw) skewX(-14deg)`);
 }
 
 // Mesure : images réellement calculées par seconde, part des images arrivées en retard, et coût moyen

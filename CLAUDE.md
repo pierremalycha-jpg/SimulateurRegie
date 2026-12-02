@@ -45,6 +45,11 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (2 décembre 2026)
+- Version 1.6 (football) : entrée des joueurs (66 s avant le coup d'envoi), ralentis sans volet (image figée
+  1 s au début et à la fin, la transition est faite au mélangeur), commentaires (57 phrases Eleven v4 via Higgsfield,
+  voix « Andre » et « Julian », `content/commentaire/`, `medias/COMMENTAIRE`, couche 24, `footcomment.go`),
+  stade allégé : niveau de détail 1 par défaut et définition de travail réduite avec le détail (1 : 1536x864).
+  Retour de la régie avant la 1.6 : « le football rame un peu » (sans mesures). configVersion 6.
 - Version 1.5 (football + agents) écrite et vérifiée ici seulement : tests Go, faux CasparCG (Node) jouant les
   pages dans Chromium en rendu logiciel. Sur ce banc, une image du stade coûte ~5 fois celle du plateau ; le
   football n'a jamais tourné sur le PC de la régie. Les sons du stade suivent `voice_output` (sortie 4 par défaut).

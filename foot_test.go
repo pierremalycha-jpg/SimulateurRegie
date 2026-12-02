@@ -90,3 +90,63 @@ func TestFootSoundChannels(t *testing.T) {
 		}
 	}
 }
+
+// Avant le match : personne sur le terrain au début, tout le monde aligné face aux caméras, puis coup d'envoi.
+func TestFootWalkOutAndLineup(t *testing.T) {
+	m := GenerateMatch(3, 300)
+	f0, fl := m.frameAt(0.5), m.frameAt(m.LineupT+3)
+	for i := 0; i <= pARFar; i++ {
+		if !math.IsNaN(m.trX[i][f0]) {
+			t.Fatalf("personne %d déjà sur le terrain avant l'entrée des joueurs", i)
+		}
+		s := lineupSpot(i)
+		if d := math.Hypot(m.trX[i][fl]-s.X, m.trZ[i][fl]-s.Z); d > 0.8 {
+			t.Fatalf("personne %d à %.1f m de sa place dans l'alignement", i, d)
+		}
+	}
+	if m.Events[0].K != "walkout" || m.Events[1].K != "lineup" || m.Events[2].K != "kickoff" || m.Events[2].T != m.Pre {
+		t.Fatalf("avant-match inattendu : %v %v %v", m.Events[0], m.Events[1], m.Events[2])
+	}
+}
+
+// Les ralentis commencent et finissent sur une image figée (pas de volet : la transition se fait au mélangeur).
+func TestFootReplayHolds(t *testing.T) {
+	m := GenerateMatch(5, 480)
+	for _, r := range m.Replays {
+		if r.Hold0 <= 0 || r.Hold1 <= 0 || r.Dur <= r.Hold0+r.Hold1 {
+			t.Fatalf("ralenti sans image figée : %+v", r)
+		}
+	}
+}
+
+// Commentaires : jamais deux phrases en même temps, un commentaire pour chaque but, les bonnes équipes.
+func TestFootCommentary(t *testing.T) {
+	bank := loadCommentary("build/medias")
+	if len(bank) < 40 {
+		t.Skip("banque de commentaires absente (build/medias/COMMENTAIRE)")
+	}
+	for seed := int64(1); seed <= 8; seed++ {
+		m := GenerateMatch(seed, 480)
+		calls := buildCommentary(m, bank)
+		for i := 1; i < len(calls); i++ {
+			if calls[i].T < calls[i-1].T+calls[i-1].Dur {
+				t.Fatalf("graine %d : %s et %s se chevauchent", seed, calls[i-1].ID, calls[i].ID)
+			}
+		}
+		for _, e := range m.Events {
+			if e.K != "goal" {
+				continue
+			}
+			want := []string{"goal_h", "goal_a"}[e.Team]
+			ok := false
+			for _, c := range calls {
+				if c.T >= e.T && c.T < e.T+2 && len(c.ID) > 6 && c.ID[:6] == want {
+					ok = true
+				}
+			}
+			if !ok {
+				t.Fatalf("graine %d : but à %.1f s sans commentaire de la bonne équipe", seed, e.T)
+			}
+		}
+	}
+}
