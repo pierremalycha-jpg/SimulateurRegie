@@ -147,6 +147,7 @@ type Agents struct {
 	stableFound                           bool
 	uiPreview                             int
 	changes                               []time.Time
+	dirs                                  []int // sens de chaque changement (+1 allège, -1 remet du détail)
 }
 
 func newAgents(h agentHooks) *Agents {
@@ -301,11 +302,27 @@ func (g *Agents) stepRessources(o obs) {
 	if budget <= 0 {
 		budget = 40
 	}
-	high := (o.Score >= 0 && o.Score < 8) || (cost > 0 && cost > 0.6*budget) || o.CPU > 92
+	// cadence la plus basse des 4 pages : l'agent agit dès 93 % de la cadence prévue, avant le réglage de la
+	// qualité (qui baisse la définition sous 90 %)
+	minFPS := 0
+	for id := 1; id <= 4; id++ {
+		if p := o.Pages[id]; p.alive() && p.FPS > 0 && (minFPS == 0 || p.FPS < minFPS) {
+			minFPS = p.FPS
+		}
+	}
+	slow := minFPS > 0 && float64(minFPS) < 0.93*1000/budget
+	high := (o.Score >= 0 && o.Score < 8) || slow || (cost > 0 && cost > 0.6*budget) || o.CPU > 92
+	// démarrage : les 4 pages du stade se chargent en même temps ; on laisse passer ce pic
+	if o.SinceSelect < 15 || (o.Ready && o.ReadyFor < 25) {
+		high = false
+	}
 	low := o.Score >= 9 && cost > 0 && cost < 0.25*budget && (o.CPU < 0 || o.CPU < 65)
 	why := []string{}
 	if o.Score >= 0 && o.Score < 8 {
 		why = append(why, fmt.Sprintf("fluidité %.0f/10", o.Score))
+	}
+	if slow {
+		why = append(why, fmt.Sprintf("%d images/s au lieu de %.0f", minFPS, 1000/budget))
 	}
 	if cost > 0.6*budget {
 		why = append(why, fmt.Sprintf("%.0f ms de calcul (JavaScript) par image sur %.0f disponibles", cost, budget))
@@ -348,13 +365,15 @@ func (g *Agents) stepRessources(o obs) {
 			g.later(func() { g.hooks.setDetail(n) })
 			g.later(func() { g.hooks.holdTier(14 * time.Second) }) // le réglage de la qualité attend l'effet de l'allègement
 			g.settle, g.highSince = o.Now.Add(8*time.Second), time.Time{}
-			g.changes = append(g.changes, o.Now)
+			g.changes, g.dirs = append(g.changes, o.Now), append(g.dirs, 1)
 		case low && o.Now.Sub(g.lowSince) >= 90*time.Second && o.Detail > 0 && !o.Playing && !g.stableFound:
 			n := o.Detail - 1
 			a.act(o.Now, fmt.Sprintf("Large marge (%.0f ms par image sur %.0f) : détail du stade rétabli, niveau %d.", cost, budget, n))
 			g.later(func() { g.hooks.setDetail(n) })
+			// la définition n'essaie pas de remonter en même temps : on saurait mal quel levier a échoué
+			g.later(func() { g.hooks.holdTier(40 * time.Second) })
 			g.settle, g.lowSince, g.lastDown = o.Now.Add(15*time.Second), time.Time{}, o.Now
-			g.changes = append(g.changes, o.Now)
+			g.changes, g.dirs = append(g.changes, o.Now), append(g.dirs, -1)
 		}
 	}
 	heap := 0
@@ -514,15 +533,17 @@ func (g *Agents) supervise(o obs) {
 			s--
 			why = append(why, "stade allégé alors que le PC a beaucoup de marge")
 		}
-		n := 0
-		for _, t := range g.changes {
-			if o.Now.Sub(t) < 5*time.Minute {
+		// une descente 0→1→2→3 est normale ; ce qui est sanctionné, ce sont les allers-retours
+		n, prev := 0, 0
+		for i, t := range g.changes {
+			if o.Now.Sub(t) < 5*time.Minute && prev != 0 && g.dirs[i] != prev {
 				n++
 			}
+			prev = g.dirs[i]
 		}
-		if n > 3 {
+		if n > 1 {
 			s -= 2
-			why = append(why, fmt.Sprintf("%d changements de détail en 5 min (le réglage oscille)", n))
+			why = append(why, fmt.Sprintf("%d allers-retours du niveau de détail en 5 min (le réglage oscille)", n))
 		}
 	}
 	grade(r, s, why, graded)

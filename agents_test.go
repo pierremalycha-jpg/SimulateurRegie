@@ -224,3 +224,46 @@ func TestDeroulementIgnoresSingleGlitch(t *testing.T) {
 		t.Fatalf("rechargement injustifié de la CAM 1 (%d)", f.reloads[1])
 	}
 }
+
+// 22 images/s sur 25, régulières : l'agent allège avant que la définition ne baisse ; mais pas au démarrage.
+func TestRessourcesReactsToSlightlyLowFPS(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 6; i++ {
+		o := healthy(now)
+		o.SinceSelect = float64(i * 2) // le football vient d'être choisi : pic de chargement toléré
+		o.CPU = 97
+		g.Tick(o)
+		now = now.Add(2 * time.Second)
+	}
+	if f.detail != 0 {
+		t.Fatal("pas d'allègement pendant le chargement du stade")
+	}
+	for i := 0; i < 4; i++ {
+		o := healthy(now)
+		o.Score = 8
+		for id := 1; id <= 4; id++ {
+			o.Pages[id].FPS = 22
+		}
+		g.Tick(o)
+		now = now.Add(2 * time.Second)
+	}
+	if f.detail != 1 {
+		t.Fatalf("22 images/s sur 25 : le stade doit être allégé (détail %d)", f.detail)
+	}
+}
+
+// La descente normale 0→1→2→3 n'est pas une oscillation.
+func TestSupervisorAcceptsMonotonicDescent(t *testing.T) {
+	g, _ := newTestAgents()
+	now := time.Now()
+	g.changes = []time.Time{now, now.Add(10 * time.Second), now.Add(20 * time.Second), now.Add(30 * time.Second)}
+	g.dirs = []int{1, 1, 1, 1}
+	g.mu.Lock()
+	g.dero.lastRun, g.res.lastRun = now.Add(40*time.Second), now.Add(40*time.Second)
+	g.supervise(healthy(now.Add(40 * time.Second)))
+	g.mu.Unlock()
+	if g.res.Note != 10 {
+		t.Fatalf("descente régulière sanctionnée : %.0f (%s)", g.res.Note, g.res.Why)
+	}
+}
