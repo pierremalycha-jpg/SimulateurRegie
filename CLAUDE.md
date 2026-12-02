@@ -23,7 +23,8 @@ réalisation au mélangeur. Voix de synthèse françaises, émission fournie : �
 - `websrc/scene.js` : moteur 3D (three.js). Le décor est précalculé une fois par caméra (image + profondeur),
   seuls les personnages sont dessinés à chaque image, dans la zone de l'écran où ils se trouvent.
   `websrc/cam.js` : page jouée par CasparCG (une par sortie). `websrc/ui.js` + `web/index.html` : interface.
-- `content/` : fabrication des contenus (voix Piper, musiques, clips). `build/medias/` : voix et clips livrés.
+- `content/` : fabrication des contenus (voix, musiques, clips). Voix et habillage générés avec Higgsfield
+  dans `content/higgsfield/` (voir `SOURCES.md`). `build/medias/` : voix et clips livrés.
 - `tools/bench.js` : banc de mesure du moteur 3D sur rendu logiciel.
 
 ## Commandes
@@ -34,6 +35,9 @@ réalisation au mélangeur. Voix de synthèse françaises, émission fournie : �
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (2 décembre 2026)
+- Version 1.4 : toutes les voix (plateau + reportage) générées avec Higgsfield / Eleven v4 (Celine, Marcus, Callum,
+  Ines), à -19 LUFS ; émission 275 s. Génériques et pub déjà refaits avec Higgsfield juste avant.
+  Mise à jour en régie : remplacer aussi `medias\ETOILES` et `medias\CLIPS`. Pas de nouveau réglage (configVersion inchangé).
 - Version 1.3 : tout le son (voix + médias) sur la sortie MÉDIA (SDI 4), réglage `voice_output`
   (`media` par défaut, `cams`, `cam1`). Demandé par l'utilisateur : il n'a qu'**un seul désembarqueur**,
   branché sur SDI 4 ; en 1.2 il entendait les médias mais pas les voix (alors sur les caméras).

@@ -37,3 +37,36 @@ Le texte n'est jamais demandé à l'IA (lettres déformées, accents faux) : tou
 - Spot 2 → 14,71 s : plans de `bg_pub.mp4` 0,39→4,24 / 4,24→8,16 / 8,16→13,10 (coupes à 5,85 s et 9,77 s du clip).
 - Voix : P1 à 3,30 s (« infusé » tombe sur la théière), P2 à 8,80 s (la tasse apparaît dans la pause « Une tasse… »), P3 à 11,75 s
   avec le nom de la marque, signature « Le goût du calme. » à 13,38 s.
+
+## Voix de l'émission (version 1.4) — Eleven v4 via Higgsfield
+
+Toutes les répliques du plateau et du reportage, dans `voix/` (un mp3 44,1 kHz par réplique, tel que téléchargé).
+`content/gen_voices.py` les prend à la place de Piper : coupe des silences, niveau -19 LUFS sur le fichier stéréo final,
+crêtes arrondies au-dessus de -6 dBFS (jamais plus de -2 dBFS), 48 kHz, enveloppe pour le mouvement des lèvres.
+
+| Rôle | Voix Higgsfield (préréglage) | Fichiers |
+|---|---|---|
+| Claire Morel, présentatrice | « Celine » `57ccb351-84d7-54ba-afd4-26b566ca6023` | `L001` `L002` `L003` `L005` `L007` `L009` `L011` `L012` `L014` `L016` `L018` `L019` `L020` `L022` `L024` |
+| Marc Delmas, invité | « Marcus » `6f98d3dd-324f-4845-8c28-c1d1647a06cd` | `L004` `L006` `L008` `L010` `L013` `L015` `L017` `L021` `L023` |
+| Voix off du reportage | « Callum » `858499d9-fef5-40e1-bc29-b4dc661dc283` | `REPORTAGE_R1` … `REPORTAGE_R4` |
+| Bénévole interviewée | « Ines » `023ebf5e-1970-40d8-825c-a5ef6a1dd4ff` | `REPORTAGE_ITW` |
+| Pub Thé Boréal (inchangée) | « Elodie » | `../vo_P1.mp3` … `vo_P3.mp3` |
+
+Modèle `elevenlabs_v4`, réglages par défaut, un appel par réplique avec le texte exact de `scenario_etoiles.json`
+(≈ 0,3 à 0,9 crédit la réplique). Aucune voix Higgsfield n'est d'origine française : ces quatre-là ont été choisies
+parmi 12 essais sur la même phrase (meilleure reconnaissance par Whisper « medium » en français, voix bien distinctes).
+
+Contrôle : transcription de chaque fichier final par Whisper ; 560 mots sur 570 identiques au texte, les écarts restants
+sont des nombres écrits en chiffres et des homophones (« l'a pointée » / « la pointait », « cette semaine » / « sept semaines »).
+`L018` a été reprise : la voix disait « On nous la date » sur trois prises ; le texte devient « Notez bien la date. ».
+
+Pour changer une réplique : la régénérer avec la même voix, la ranger sous le même nom dans `voix/`, puis
+```
+cd content
+python gen_voices.py scenario_etoiles.json ../build/medias clips REPORTAGE   # si la réplique est dans le reportage
+python gen_clips_audio.py && cp work/clips.json ../build/medias/CLIPS/       # puis :
+node render_clips.js ../build/medias/CLIPS REPORTAGE
+python gen_voices.py scenario_etoiles.json ../build/medias plateau           # voix du plateau + chronologie
+```
+(sans fichier dans `voix/`, la réplique est refaite avec Piper.) Attention : `gen_clips_audio.py` réécrit aussi
+`work/GENERIQUE.wav` et `work/PUB.wav` (anciens sons dessinés, plus utilisés pour les clips livrés).
