@@ -349,14 +349,14 @@ $('#btnSettings').addEventListener('click', () => {
   c.outputs.forEach((o, i) => { const s = el('select', { 'data-i': i }); for (let d = 0; d <= 8; d++) s.append(el('option', { value: d, text: d ? (SDI[d] ? `Connecteur SDI ${SDI[d]} (DeckLink ${d})` : `DeckLink ${d}`) : 'désactivée' })); s.value = o.device; box.append(el('label', {}, FEED[o.feed], s)); });
   $('#sMode').value = c.video_mode; $('#sBuffer').value = c.buffer_depth || 6; $('#sAngle').value = c.angle_backend || '';
   $('#sDevices').textContent = (state.caspar.devices || []).length ? 'Cartes vues par CasparCG : ' + state.caspar.devices.join(' · ') : '';
-  $('#sEmbedded').checked = c.embedded_audio; $('#sAudioCams').checked = c.audio_on_cameras;
+  $('#sEmbedded').checked = c.embedded_audio; $('#sVoice').value = c.voice_output || 'media';
   $('#sSysAudio').checked = c.system_audio; $('#sScreen').checked = c.screen_preview; $('#sQuality').value = c.quality || 'auto'; $('#sLead').value = c.audio_lead_ms;
   $('#dlgSettings').showModal();
 });
 $('#dlgSettings').addEventListener('close', async (e) => {
   if (e.target.returnValue !== 'ok') return;
   const c = { ...state.config, casparcg_dir: $('#sCaspar').value.trim(), video_mode: $('#sMode').value, buffer_depth: +$('#sBuffer').value || 6, angle_backend: $('#sAngle').value,
-    embedded_audio: $('#sEmbedded').checked, audio_on_cameras: $('#sAudioCams').checked, system_audio: $('#sSysAudio').checked, screen_preview: $('#sScreen').checked,
+    embedded_audio: $('#sEmbedded').checked, voice_output: $('#sVoice').value, system_audio: $('#sSysAudio').checked, screen_preview: $('#sScreen').checked,
     quality: $('#sQuality').value, audio_lead_ms: +$('#sLead').value || 0,
     outputs: state.config.outputs.map((o, i) => ({ feed: o.feed, device: +document.querySelector(`#sOutputs select[data-i="${i}"]`).value })) };
   await post('/api/config', c); await post('/api/caspar', { action: 'restart' });

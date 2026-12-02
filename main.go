@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "1.2"
+const version = "1.3"
 
 // ---------- configuration ----------
 
@@ -41,10 +41,11 @@ type Config struct {
 	VideoMode     string   `json:"video_mode"`
 	Outputs       []Output `json:"outputs"`
 	EmbeddedAudio bool     `json:"embedded_audio"`
-	AudioOnCams   bool     `json:"audio_on_cameras"`
-	SystemAudio   bool     `json:"system_audio"`   // son sur la sortie audio Windows (canal caméra 1 + média)
-	ScreenPreview bool     `json:"screen_preview"` // fenêtres d'aperçu CasparCG (test sans carte SDI)
-	AudioLeadMs   int      `json:"audio_lead_ms"`  // avance du son (ms) pour caler le synchronisme labial
+	AudioOnCams   bool     `json:"audio_on_cameras"` // ancien réglage (jusqu'à la 1.2), remplacé par voice_output
+	VoiceOutput   string   `json:"voice_output"`     // sortie des voix : media (tout le son sur SDI 4) | cams | cam1
+	SystemAudio   bool     `json:"system_audio"`     // son sur la sortie audio Windows (canal caméra 1 + média)
+	ScreenPreview bool     `json:"screen_preview"`   // fenêtres d'aperçu CasparCG (test sans carte SDI)
+	AudioLeadMs   int      `json:"audio_lead_ms"`    // avance du son (ms) pour caler le synchronisme labial
 	OpenBrowser   bool     `json:"open_browser"`
 	EnableGPU     bool     `json:"enable_gpu"`
 	Quality       string   `json:"quality"`        // auto | high | medium | low | minimal (rendu 3D des caméras)
@@ -55,7 +56,7 @@ type Config struct {
 	Version       int      `json:"config_version"` // sert à migrer les anciens fichiers config.json
 }
 
-const configVersion = 3
+const configVersion = 4
 
 // migrateConfig met à niveau un config.json écrit par une version précédente.
 func migrateConfig(c *Config) bool {
@@ -64,11 +65,33 @@ func migrateConfig(c *Config) bool {
 	}
 	// v1 -> v2 : qualité automatique et tampon de sortie ; la carte n'est plus jamais reconfigurée.
 	// v2 -> v3 : nouveau moteur 3D (décor précalculé), les niveaux de rendu ne sont plus les mêmes.
+	// v3 -> v4 : tout le son (voix + médias) sur la sortie MÉDIA, pour la régie qui n'a qu'un désembarqueur.
 	if c.Version < 2 {
 		c.BufferDepth = 6
 	}
-	c.Quality, c.AutoTier, c.AutoSettled, c.Version = "auto", defaultTier, false, configVersion
+	if c.Version < 3 {
+		c.Quality, c.AutoTier, c.AutoSettled = "auto", defaultTier, false
+	}
+	c.VoiceOutput, c.Version = "media", configVersion
 	return true
+}
+
+// voiceChannels renvoie les canaux CasparCG qui jouent les voix du plateau.
+func voiceChannels(c Config) []int {
+	switch c.VoiceOutput {
+	case "cams":
+		return []int{1, 2, 3}
+	case "cam1":
+		return []int{1}
+	}
+	return []int{4} // « media » : voix et médias sur la même sortie (SDI 4)
+}
+
+func validVoiceOutput(v string) string {
+	if v == "cams" || v == "cam1" {
+		return v
+	}
+	return "media"
 }
 
 func defaultConfig() Config {
@@ -76,7 +99,7 @@ func defaultConfig() Config {
 		HTTPPort: 8090, Listen: "127.0.0.1", AMCPPort: 5250, CasparDir: "", VideoMode: "1080i5000",
 		// Sur une DeckLink Duo 2, les périphériques 1,2,3,4 correspondent aux connecteurs SDI 1,3,2,4.
 		Outputs:       []Output{{"cam1", 1}, {"cam2", 3}, {"cam3", 2}, {"media", 4}},
-		EmbeddedAudio: true, AudioOnCams: true, SystemAudio: false, ScreenPreview: false,
+		EmbeddedAudio: true, VoiceOutput: "media", SystemAudio: false, ScreenPreview: false,
 		AudioLeadMs: 60, OpenBrowser: true, EnableGPU: true, Quality: "auto", AutoTier: defaultTier, BufferDepth: 6, Version: configVersion,
 	}
 }
@@ -378,6 +401,7 @@ func (a *App) routes() http.Handler {
 		c.HTTPPort, c.Listen = a.cfg.HTTPPort, a.cfg.Listen // modifiables seulement dans config.json
 		c.Version = configVersion
 		c.BufferDepth = int(clamp(float64(c.BufferDepth), 2, 25))
+		c.VoiceOutput = validVoiceOutput(c.VoiceOutput)
 		c.AutoTier, c.AutoSettled = defaultTier, false // enregistrer les réglages relance le calibrage automatique de la qualité
 		a.cfg = c
 		a.render = newRenderState()
@@ -469,7 +493,7 @@ func main() {
 		}
 	}
 	if migrateConfig(&a.cfg) {
-		log.Printf("Réglages mis à niveau : qualité automatique, tampon de sortie de %d images.", a.cfg.BufferDepth)
+		log.Printf("Réglages mis à niveau : tout le son (voix + médias) sort maintenant sur la sortie MÉDIA (SDI 4).")
 		a.saveConfig()
 	}
 	if len(a.cfg.Outputs) != 4 || duplicateDevice(a.cfg.Outputs) > 0 {

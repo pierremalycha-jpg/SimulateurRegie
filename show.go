@@ -298,15 +298,11 @@ func (s *Show) Scenario(id string) *Scenario {
 
 func nowMs() int64 { return time.Now().UnixMilli() }
 
-func (s *Show) camChannels() []int {
-	if s.app.cfg.AudioOnCams {
-		return []int{1, 2, 3}
-	}
-	return []int{1}
-}
+func (s *Show) voiceChannels() []int { return voiceChannels(s.app.cfg) }
 
+// stopVoices coupe les voix sur tous les canaux (le réglage a pu changer pendant l'émission).
 func (s *Show) stopVoices() {
-	for _, c := range []int{1, 2, 3} {
+	for _, c := range []int{1, 2, 3, 4} {
 		s.app.caspar.Do(fmt.Sprintf("STOP %d-20", c))
 	}
 }
@@ -512,7 +508,7 @@ func (s *Show) run() {
 				s.next++
 				switch e.kind {
 				case "line":
-					for _, c := range s.camChannels() {
+					for _, c := range s.voiceChannels() {
 						s.app.caspar.Do(fmt.Sprintf(`PLAY %d-20 "%s/%s"`, c, s.cur.ID, e.item.ID))
 					}
 				case "media":

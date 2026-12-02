@@ -97,7 +97,7 @@
     <p class="help" id="sDevices"></p>
     <label class="row">Format vidéo <select id="sMode"><option>1080i5000</option><option>1080p2500</option><option>1080p5000</option><option>720p5000</option></select></label>
     <label class="check"><input type="checkbox" id="sEmbedded"> Son embarqué dans le SDI</label>
-    <label class="check"><input type="checkbox" id="sAudioCams"> Son du plateau sur les 3 caméras (sinon : CAM 1 seulement)</label>
+    <label class="row">Voix du plateau <select id="sVoice"><option value="media">Sur la sortie MÉDIA, avec le son des médias (un seul désembarqueur)</option><option value="cams">Sur les 3 caméras (médias sur la sortie MÉDIA)</option><option value="cam1">Sur la CAM 1 seulement (médias sur la sortie MÉDIA)</option></select></label>
     <label class="check"><input type="checkbox" id="sSysAudio"> Son également sur la sortie audio de Windows</label>
     <label class="check"><input type="checkbox" id="sScreen"> Fenêtres d'aperçu CasparCG (test sans carte SDI)</label>
     <label class="row">Qualité du rendu 3D <select id="sQuality"><option value="auto">Automatique — 25 images/s régulières, allégé si le PC ne suit pas (conseillé)</option><option value="high">50 images/s, contours lissés (PC puissant)</option><option value="medium">50 images/s (PC puissant)</option><option value="low">25 images/s, sans lissage</option><option value="minimal">25 images/s en 540p (PC très modeste)</option></select></label>
