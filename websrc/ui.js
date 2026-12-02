@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Studio, STAGE, SENSOR_H, hfovFromFocal, FOCAL_MIN, FOCAL_MAX } from './scene.js';
 import { Stadium, hudModel, PITCH } from './stadium.js';
 import { connect, showTime, post, serverNow } from './sync.js';
+import { Scripte, plateauCues, footCues, plateauCountdown } from './annonces.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -14,6 +15,28 @@ const el = (tag, attrs = {}, ...kids) => {
 const SVGNS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, parent) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.append(e); return e; };
 const mmss = (t) => { t = Math.max(0, Math.round(t)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+const left = (t) => mmss(Math.ceil(Math.max(0, t) - 0.001)); // décompte : « 00:05 » pendant toute la 5e seconde avant l'événement
+
+// message bref en bas à droite (action refusée, rapport enregistré…) ; un clic le ferme
+function toast(msg, kind = 'info', ms = 6000) {
+  const t = el('div', { class: 'toast ' + kind, text: msg, role: kind === 'bad' ? 'alert' : 'status' });
+  t.addEventListener('click', () => t.remove());
+  const box = $('#toasts'); box.append(t); setTimeout(() => t.remove(), ms);
+  // au-dessus des fenêtres ouvertes (Journal, Réglages) : on remet la pile de messages au premier plan
+  if (box.showPopover) { try { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); } catch (e) { /* navigateur ancien */ } }
+}
+// send : comme post, mais une action refusée par le simulateur est dite à l'écran au lieu de passer inaperçue
+const send = (path, body) => post(path, body).catch((e) => {
+  toast(/fetch|network/i.test(e.message || '') ? 'Le simulateur ne répond pas : la fenêtre noire « RegieSim » est-elle encore ouverte ?' : (e.message || 'Action refusée.').trim(), 'bad', 9000);
+  return null;
+});
+// ask : demande de confirmation (ne bloque pas la page : les aperçus et la scripte continuent)
+function ask(text, yes = 'Confirmer') {
+  const d = $('#dlgConfirm'); $('#confirmText').textContent = text; $('#confirmYes').textContent = yes;
+  return new Promise((res) => { d.addEventListener('close', () => res(d.returnValue === 'ok'), { once: true }); d.returnValue = ''; d.showModal(); $('#confirmNo').focus(); });
+}
+// préférences d'affichage de ce navigateur (volets repliés, bandeau masqué) ; sans importance si indisponibles
+const pref = { get(k) { try { return localStorage.getItem('regiesim.' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('regiesim.' + k, v); } catch (e) { /* navigation privée */ } } };
 const CAMCOL = { 1: '#ffd23f', 2: '#3fd9c4', 3: '#ff7ad1', 4: '#9fe870' };
 const FEED = { cam1: 'CAM 1', cam2: 'CAM 2', cam3: 'CAM 3', media: 'MÉDIA' };
 const SDI = { 1: 1, 2: 3, 3: 2, 4: 4 }; // DeckLink Duo 2 : périphérique -> connecteur
@@ -200,23 +223,61 @@ document.querySelectorAll('[data-size]').forEach((b) => b.addEventListener('clic
   const c = cam(), d = Math.hypot(c.tx - c.x, c.tz - c.z, c.th - c.h);
   c.focal = +Math.max(FOCAL_MIN, Math.min(FOCAL_MAX, SENSOR_H * d / +b.dataset.size)).toFixed(1); changed();
 }));
-$('#btnReset').addEventListener('click', () => { localEdit = 0; post('/api/layout/reset'); });
+$('#btnReset').addEventListener('click', () => { localEdit = 0; send('/api/layout/reset'); });
 for (const id of [1, 2, 3]) $('#camtabs').append(el('button', { 'data-cam': id, text: `CAM ${id}`, onclick: () => select(id) }));
 
 // ---------- outils ----------
-$('#ckBars').addEventListener('change', (e) => post('/api/overlay', { bars: e.target.checked }));
-$('#ckIdent').addEventListener('change', (e) => post('/api/overlay', { ident: e.target.checked }));
-$('#ckTest').addEventListener('change', (e) => post('/api/overlay', { test: e.target.checked }));
+$('#ckBars').addEventListener('change', (e) => send('/api/overlay', { bars: e.target.checked }));
+$('#ckIdent').addEventListener('change', (e) => send('/api/overlay', { ident: e.target.checked }));
+$('#ckTest').addEventListener('change', (e) => send('/api/overlay', { test: e.target.checked }));
 $('#ckListen').addEventListener('change', (e) => { listen = e.target.checked; if (!listen) stopVoice(); });
+// volets repliables : on retient ceux que l'enseignant a fermés
+document.querySelectorAll('details.fold').forEach((d) => {
+  if (pref.get(d.id) === '0') d.open = false;
+  d.addEventListener('toggle', () => pref.set(d.id, d.open ? '1' : '0'));
+});
 
 // ---------- déroulé ----------
-$('#btnPlay').addEventListener('click', () => post('/api/show', { action: state && state.show.status === 'playing' ? 'pause' : 'play' }));
-$('#btnStop').addEventListener('click', () => post('/api/show', { action: 'stop' }));
-$('#scenario').addEventListener('change', (e) => post('/api/show', { action: 'scenario', id: e.target.value }));
-document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)) { e.preventDefault(); $('#btnPlay').click(); } });
+const playing = () => !!state && state.show.status === 'playing';
+$('#btnPlay').addEventListener('click', () => send('/api/show', { action: playing() ? 'pause' : 'play' }));
+$('#btnStop').addEventListener('click', async () => {
+  // en cours d'émission, un clic malheureux ferait perdre l'exercice (et, au football, le match lui-même)
+  if (playing() && !(await ask(foot && state.foot && state.foot.autodraw ? 'Le match est en cours. Le remettre à zéro ? Un nouveau match sera tiré au sort.' : 'L\'émission est en cours. La remettre à zéro ?', 'Remettre à zéro'))) return;
+  send('/api/show', { action: 'stop' });
+});
+$('#scenario').addEventListener('change', async (e) => {
+  const id = e.target.value;
+  if (state && state.show.status !== 'idle' && !(await ask('Une émission est en cours ou en pause. Changer d\'émission la remet à zéro.', 'Changer d\'émission'))) { e.target.value = state.show.scenario; return; }
+  send('/api/show', { action: 'scenario', id });
+});
+// reprise au début d'une séquence voisine (touches ← →)
+function seekSection(dir) {
+  if (!scenario || !state) return;
+  const t = showTime(state).t, secs = scenario.sections;
+  let i = -1; secs.forEach((s, k) => { if (t >= s.start - 0.25) i = k; });
+  // ← : début de la séquence en cours si elle est entamée depuis plus de 3 s, sinon la précédente
+  const j = dir > 0 ? i + 1 : (i >= 0 && t - secs[i].start > 3 ? i : i - 1);
+  if (j >= 0 && j < secs.length) send('/api/show', { action: 'seek', t: secs[j].start });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return;
+  const tg = e.target, typing = tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || (tg.tagName === 'INPUT' && !/checkbox|radio|range|button/.test(tg.type));
+  if (typing) return;
+  const range = tg.tagName === 'INPUT' && tg.type === 'range';
+  // Espace = lecture / pause partout, même si une case ou un bouton vient d'être cliqué (sinon Espace le réactiverait)
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) $('#btnPlay').click(); return; }
+  if (e.repeat) return;
+  if (e.key === 'ArrowRight' && !range) { e.preventDefault(); seekSection(1); }
+  else if (e.key === 'ArrowLeft' && !range) { e.preventDefault(); seekSection(-1); }
+  else if (/^[1-4]$/.test(e.key) && (foot || e.key !== '4')) select(+e.key);
+  else if (e.key === 's' || e.key === 'S') $('#ckScripte').click();
+  else if (e.key === 'e' || e.key === 'E') $('#ckListen').click();
+  else if (e.key === 'j' || e.key === 'J') $('#btnLog').click();
+  else if (e.key === '?' || e.key === 'F1') { e.preventDefault(); $('#btnHelp').click(); }
+});
 $('#bar').addEventListener('click', (e) => {
   if (!scenario) return; const r = e.currentTarget.getBoundingClientRect(), t = (e.clientX - r.left) / r.width * scenario.duration;
-  const s = [...scenario.sections].reverse().find((k) => k.start <= t); if (s) post('/api/show', { action: 'seek', t: s.start });
+  const s = [...scenario.sections].reverse().find((k) => k.start <= t); if (s) send('/api/show', { action: 'seek', t: s.start });
 });
 
 const people = () => (scenario && scenario.people) || { A: { name: 'A' }, B: { name: 'B' } };
@@ -234,11 +295,14 @@ function buildConducteur() {
       const hint = l.look === 'cam' ? 'face caméra' : l.look === 'wide' ? 'vers le plan large' : '';
       lines.append(el('div', { class: 'ln', 'data-line': l.id }, el('b', { text: people()[l.who].name.split(' ')[0] + ' :' }), l.text, hint ? el('span', { class: 'cam', text: `(${hint})` }) : null));
     }
+    // « Texte » : lire les répliques d'une séquence sans y sauter
+    const more = lines.childElementCount ? el('button', { class: 'more', type: 'button', text: 'Texte', title: 'Afficher ou masquer le texte de cette séquence, sans y sauter' }) : null;
     const sec = el('div', { class: 'sec ' + s.kind, 'data-i': i },
-      el('div', { class: 'h' }, el('span', { class: 'n', text: i + 1 }), el('span', { class: 't', text: s.title }), el('span', { class: 'src', text: s.source || '—' }),
+      el('div', { class: 'h' }, el('span', { class: 'n', text: i + 1 }), el('span', { class: 't', text: s.title }), more, el('span', { class: 'remain' }), el('span', { class: 'src', text: s.source || '—' }),
         el('span', { class: 'time', text: `${mmss(s.start)} · ${mmss(s.dur)}` })),
       s.notes ? el('div', { class: 'notes', text: s.notes }) : null, lines);
-    sec.addEventListener('click', () => post('/api/show', { action: 'seek', t: s.start }));
+    if (more) more.addEventListener('click', (e) => { e.stopPropagation(); sec.classList.toggle('open'); });
+    sec.addEventListener('click', () => send('/api/show', { action: 'seek', t: s.start }));
     box.append(sec);
   });
   for (const k of ['A', 'B']) { const t = document.getElementById('pl' + k); if (t) t.textContent = people()[k].name.split(' ')[0]; }
@@ -246,34 +310,53 @@ function buildConducteur() {
 }
 
 let curSec = -1, curLine = '';
+// grand décompte sous la barre de temps : level = idle | (rien) | soon | now | replay
+let cdKey = '';
+function setCountdown(label, secs, level) {
+  const time = secs == null ? '' : left(secs), k = label + '|' + time + '|' + level;
+  if (k === cdKey) return; cdKey = k;
+  $('#cd').className = 'cd ' + (level || ''); $('#cdLabel').textContent = label; $('#cdTime').textContent = time;
+}
+const urgency = (r) => (r <= 5 ? 'now' : r <= 10 ? 'soon' : '');
+// partie commune au plateau et au football : horloge, temps restant, barre, séquence en cours
+function tickCommon(t, playLabel) {
+  const sh = state.show, active = sh.status !== 'idle';
+  $('#tc').textContent = mmss(t); document.querySelector('.tc').classList.toggle('live', sh.status === 'playing');
+  $('#tcLeft').textContent = active && scenario ? 'reste ' + left(scenario.duration - t) : '';
+  $('#btnPlay').textContent = sh.status === 'playing' ? '❚❚ Pause' : sh.status === 'paused' ? '▶ Reprendre' : playLabel;
+  const title = (sh.status === 'playing' ? '▶ ' : sh.status === 'paused' ? '❚❚ ' : '') + (active ? mmss(t) + ' — ' : '') + 'RégieSim';
+  if (document.title !== title) document.title = title;
+  if (!scenario) return -1;
+  const pc = (t / scenario.duration * 100) + '%'; $('#barPos').style.left = pc; $('#barDone').style.width = pc;
+  let si = -1; if (active) scenario.sections.forEach((s, i) => { if (t >= s.start) si = i; });
+  if (si !== curSec) {
+    curSec = si;
+    document.querySelectorAll('#cond .sec').forEach((e, i) => { e.classList.toggle('cur', i === si); e.classList.toggle('done', si >= 0 && i < si); const l = e.querySelector('.remain'); if (l && i !== si) l.textContent = ''; });
+    const e = document.querySelector('#cond .sec.cur'); if (e) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  const cl = si >= 0 && document.querySelector('#cond .sec.cur .remain');
+  if (cl) { const s = scenario.sections[si], v = 'reste ' + left(s.start + s.dur - t); if (cl.textContent !== v) cl.textContent = v; }
+  return si;
+}
 function tickTransport(st) {
   if (!state) return;
   if (foot && fstadium && fstadium.md) return tickFoot(st);
   const sh = state.show, t = Math.min(st.t, scenario ? scenario.duration : 0);
-  $('#tc').textContent = mmss(t); document.querySelector('.tc').classList.toggle('live', sh.status === 'playing');
-  $('#btnPlay').textContent = sh.status === 'playing' ? '❚❚ Pause' : sh.status === 'paused' ? '▶ Reprendre' : "▶ Lancer l'émission";
-  if (!scenario) return;
-  $('#barPos').style.left = (t / scenario.duration * 100) + '%';
+  const si = tickCommon(t, "▶ Lancer l'émission");
+  if (!scenario) { setCountdown('Aucune émission dans le dossier « medias ».', null, 'idle'); return; }
   const active = sh.status !== 'idle';
-  let si = -1; if (active) scenario.sections.forEach((s, i) => { if (t >= s.start) si = i; });
-  if (si !== curSec) {
-    curSec = si;
-    document.querySelectorAll('#cond .sec').forEach((e, i) => { e.classList.toggle('cur', i === si); e.classList.toggle('done', si >= 0 && i < si); });
-    const e = document.querySelector('#cond .sec.cur'); if (e) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }
   const line = active ? scenario.items.find((l) => l.type === 'line' && t >= l.start - 0.05 && t < l.start + l.dur + 0.25) : null;
   const media = active ? scenario.items.find((m) => m.type === 'media' && t >= m.start && t < m.start + m.dur) : null;
   const lid = line ? line.id : '';
   if (lid !== curLine) { curLine = lid; document.querySelectorAll('#cond .ln').forEach((e) => e.classList.toggle('cur', e.dataset.line === lid)); }
-  const who = $('#nowWho'), text = $('#nowText'), next = $('#nextMedia');
+  const who = $('#nowWho'), text = $('#nowText');
   if (!active) { who.textContent = 'Plateau en attente'; text.textContent = 'Les caméras tournent : vous pouvez régler le plateau et vérifier vos sources.'; }
-  else if (media) { who.textContent = 'MÉDIA à l\'antenne'; text.textContent = media.title; }
+  else if (media) { who.textContent = 'MÉDIA à l\'antenne'; text.textContent = media.title + ' — préparer le retour plateau'; }
   else if (line) { const p = people()[line.who]; who.textContent = `${p.name}${line.look === 'cam' ? ' — face caméra' : ''}`; text.textContent = line.text; }
-  else { const s = scenario.sections[si]; who.textContent = s ? s.title : ''; text.textContent = s && s.kind === 'wait' ? `Antenne dans ${Math.max(0, Math.ceil(s.start + s.dur - t))} s` : '…'; }
-  next.className = 'next';
-  if (media) { const r = media.start + media.dur - t; next.textContent = `Fin du média dans ${mmss(r)} — préparer le retour plateau`; if (r < 6) next.classList.add('soon'); }
-  else if (active) { const nm = scenario.items.find((m) => m.type === 'media' && m.start > t); if (nm) { const r = nm.start - t; next.textContent = `Prochain média : ${nm.title} dans ${mmss(r)}`; if (r < 6) next.classList.add('soon'); } else next.textContent = ''; }
-  else next.textContent = '';
+  else { const s = scenario.sections[si]; who.textContent = s ? s.title : ''; text.textContent = s && s.kind === 'wait' ? 'Silence plateau.' : '…'; }
+  // décompte : fin du média en cours, sinon prochain média, sinon fin de l'émission
+  if (!active) { const first = scenario.items.find((m) => m.type === 'media'); setCountdown(first ? `Prêt — ${first.title} ${left(first.start)} après le lancement` : 'Prêt', null, 'idle'); }
+  else { const c = plateauCountdown(scenario, t); setCountdown(c.label, c.left, urgency(c.left)); }
   // écoute des voix sur ce poste
   const wantListen = listen === null ? (state.caspar.state !== 'ready') : listen;
   if (wantListen && st.live && line && t >= line.start && voiceId !== line.id && t - line.start < line.dur - 0.2) playVoice(line, t);
@@ -297,10 +380,10 @@ function drawClips() {
   if (!state.clips.length) box.append(el('div', { class: 'clip', text: 'Aucun clip dans medias/CLIPS.' }));
   for (const c of state.clips) {
     const cur = state.media.clip === c.name ? (state.media.status === 'playing' ? ' playing' : state.media.status === 'cued' || state.media.status === 'paused' ? ' cued' : '') : '';
-    box.append(el('div', { class: 'clip' + cur }, el('span', { class: 'nm', text: c.name, title: c.file }), el('span', { class: 'du', text: c.dur ? mmss(c.dur) : '--:--' }),
-      el('button', { text: 'Caler', onclick: () => post('/api/media', { action: 'cue', clip: c.name }) }),
-      el('button', { text: '▶', title: 'Lancer', onclick: () => post('/api/media', { action: 'play', clip: c.name }) }),
-      el('button', { text: '■', title: 'Arrêter', onclick: () => post('/api/media', { action: 'stop' }) })));
+    box.append(el('div', { class: 'clip' + cur }, el('span', { class: 'nm', text: c.name, title: c.name + ' — ' + c.file }), el('span', { class: 'du', text: c.dur ? mmss(c.dur) : '--:--' }),
+      el('button', { text: 'Caler', title: 'Première image en pause sur la sortie 4', onclick: () => send('/api/media', { action: 'cue', clip: c.name }) }),
+      el('button', { text: '▶', title: 'Lancer', 'aria-label': 'Lancer ' + c.name, onclick: () => send('/api/media', { action: 'play', clip: c.name }) }),
+      el('button', { text: '■', title: 'Arrêter', 'aria-label': 'Arrêter le média', onclick: () => send('/api/media', { action: 'stop' }) })));
   }
 }
 function syncMedia() {
@@ -327,15 +410,28 @@ setInterval(syncMedia, 250);
 async function loadScenario() {
   const sh = state.show, key = sh.scenario + '|' + sh.duration + '|' + (sh.rev || 0);
   if (key === scenarioKey) return; scenarioKey = key;
-  try { scenario = sh.scenario ? await (await fetch('/api/scenario?id=' + encodeURIComponent(sh.scenario))).json() : null; } catch (e) { scenario = null; scenarioKey = ''; }
+  let sc = null;
+  try { sc = sh.scenario ? await (await fetch('/api/scenario?id=' + encodeURIComponent(sh.scenario))).json() : null; } catch (e) { if (key === scenarioKey) scenarioKey = ''; return; }
+  // une réponse en retard ne doit pas écraser un choix plus récent (remise à zéro du football, puis changement
+  // d'émission aussitôt : le gros fichier du match arrivait après et l'écran restait sur le football)
+  if (key !== scenarioKey) return;
+  scenario = sc;
   const isFoot = !!(scenario && scenario.kind === 'foot') && ensureStadium();
   if (isFoot) { fstadium.setMatch(scenario.foot); buildFootSounds(); } else if (fstadium && foot) fstadium.disposeGpu();
   foot = isFoot; applyFootUI();
   if (studio && !isFoot) studio.setScenario(scenario);
-  curSec = -2; curLine = '?'; feedKey = ''; buildConducteur();
+  curSec = -2; curLine = '?'; feedKey = ''; buildConducteur(); rebuildCues();
 }
+let offline = false, bannerKey = '';
+function setBanner(msg, bad) {
+  const banner = $('#banner'), hidden = !msg || (!bad && pref.get('banner') === msg);
+  const k = msg + '|' + bad + '|' + hidden; if (k === bannerKey) return; bannerKey = k;
+  banner.hidden = hidden; $('#bannerText').textContent = msg; banner.className = 'banner' + (bad ? ' bad' : '');
+}
+$('#bannerClose').addEventListener('click', () => { pref.set('banner', $('#bannerText').textContent); bannerKey = ''; $('#banner').hidden = true; });
 function apply(s) {
-  state = s;
+  state = s; offline = false;
+  drawScripte(s.config);
   drawAgents(s.agents);
   drawFootPanel(s);
   if (!dragging && Date.now() - localEdit > 700) { layout = s.layout; if (studio) studio.setLayout(layout); drawCams(); drawPanel(); }
@@ -346,7 +442,7 @@ function apply(s) {
   $('#ckBars').checked = s.overlay.bars; $('#ckIdent').checked = s.overlay.ident; $('#ckTest').checked = !!s.overlay.test;
   if (listen === null) $('#ckListen').checked = s.caspar.state !== 'ready';
   // CasparCG et sorties
-  const c = s.caspar, pill = $('#caspar'), banner = $('#banner');
+  const c = s.caspar, pill = $('#caspar');
   const label = { ready: 'CasparCG prêt', starting: 'CasparCG démarre…', absent: 'Mode démonstration (sans SDI)', stopped: 'CasparCG arrêté', error: 'CasparCG en erreur' }[c.state] || c.state;
   const allOk = c.outputs && c.outputs.length === 4 && c.outputs.every((o) => o.ok || o.device <= 0);
   pill.textContent = label; pill.title = c.message + (c.version ? ' — version ' + c.version : '');
@@ -357,7 +453,8 @@ function apply(s) {
   if (c.state === 'absent' || c.state === 'error' || c.state === 'stopped') { msg = c.message; bad = c.state !== 'absent'; }
   else if (c.state === 'ready' && !allOk) { msg = c.message; bad = true; }
   if (s.vmix && c.state !== 'absent') msg = 'vMix est ouvert sur ce PC : s\'il utilise la carte DeckLink, les sorties du simulateur seront refusées. Fermez vMix, puis « Journal » → « Relancer CasparCG ». ' + msg;
-  banner.hidden = !msg; banner.textContent = msg; banner.className = 'banner' + (bad ? ' bad' : '');
+  if (/swiftshader|basic render|llvmpipe|software/i.test((s.render || {}).gpu || '') && c.state === 'ready') { bad = true; msg = 'CasparCG calcule l\'image sans la carte graphique (rendu logiciel) : le rendu sera limité. Essayer Réglages → Moteur graphique → Direct3D 11, et mettre à jour le pilote graphique. ' + msg; }
+  setBanner(msg, bad);
   for (const m of monitors) { const cdef = foot && s.foot ? s.foot.cams.find((k) => k.id === m.id) : layout && layout.cameras.find((k) => k.id === m.id); const fps = s.camfps && s.camfps[m.id];
     m.cap.innerHTML = ''; m.cap.append(el('b', { text: cdef ? cdef.name : 'CAM ' + m.id }), (cdef ? cdef.role : '') + (fps ? ` · sortie ${fps} i/s` : '')); }
   // fluidité : cadence réellement produite par les pages caméra de CasparCG
@@ -370,7 +467,6 @@ function apply(s) {
   if (fl.length) ri.textContent = `Images/s produites : ${fl.join(' · ')} (attendu : ${want}) — rendu ${TIER[r.tier] || ''}${r.auto ? ' (automatique)' : ''}.` + (r.gpu ? ` Carte graphique : ${r.gpu}.` : '') + (r.note ? ' ' + r.note : '')
     + (igpu ? ' CasparCG utilise la puce graphique intégrée Intel : si le PC a une carte NVIDIA ou AMD, l\'imposer pour casparcg.exe dans Paramètres Windows → Système → Affichage → Graphiques (« Performances élevées »).' : '');
   ri.style.color = fl.length && Math.min(...fl) < want - 1 ? 'var(--bad)' : '';
-  if (/swiftshader|basic render|llvmpipe|software/i.test(r.gpu || '') && c.state === 'ready') { banner.hidden = false; banner.className = 'banner bad'; banner.textContent = 'CasparCG calcule l\'image sans la carte graphique (rendu logiciel) : le rendu sera limité. Essayer Réglages → Moteur graphique → Direct3D 11, et mettre à jour le pilote graphique. ' + banner.textContent; }
   drawClips(); syncMedia();
 }
 
@@ -395,23 +491,44 @@ $('#btnSettings').addEventListener('click', () => {
   $('#sDevices').textContent = (state.caspar.devices || []).length ? 'Cartes vues par CasparCG : ' + state.caspar.devices.join(' · ') : '';
   $('#sEmbedded').checked = c.embedded_audio; $('#sVoice').value = c.voice_output || 'media';
   $('#sSysAudio').checked = c.system_audio; $('#sScreen').checked = c.screen_preview; $('#sQuality').value = c.quality || 'auto'; $('#sLead').value = c.audio_lead_ms;
+  $('#sError').hidden = true;
   $('#dlgSettings').showModal();
 });
-$('#dlgSettings').addEventListener('close', async (e) => {
-  if (e.target.returnValue !== 'ok') return;
+$('#sSave').addEventListener('click', async () => {
+  const err = (m) => { $('#sError').textContent = m; $('#sError').hidden = false; };
   const c = { ...state.config, casparcg_dir: $('#sCaspar').value.trim(), video_mode: $('#sMode').value, buffer_depth: +$('#sBuffer').value || 6, angle_backend: $('#sAngle').value,
     embedded_audio: $('#sEmbedded').checked, voice_output: $('#sVoice').value, system_audio: $('#sSysAudio').checked, screen_preview: $('#sScreen').checked,
     quality: $('#sQuality').value, audio_lead_ms: +$('#sLead').value || 0,
     outputs: state.config.outputs.map((o, i) => ({ feed: o.feed, device: +document.querySelector(`#sOutputs select[data-i="${i}"]`).value })) };
-  await post('/api/config', c); await post('/api/caspar', { action: 'restart' });
+  // deux flux sur le même connecteur : on le dit ici, la fenêtre reste ouverte pour corriger
+  const used = c.outputs.filter((o) => o.device > 0).map((o) => o.device), dup = used.find((d, i) => used.indexOf(d) !== i);
+  if (dup) return err(`Deux flux sont affectés au même connecteur (${SDI[dup] ? 'SDI ' + SDI[dup] : 'DeckLink ' + dup}) : chaque flux doit avoir le sien.`);
+  try { await post('/api/config', c); } catch (e) { return err(/fetch|network/i.test(e.message) ? 'Le simulateur ne répond pas : réglages non enregistrés.' : e.message.trim()); }
+  $('#dlgSettings').close('ok');
+  if (await send('/api/caspar', { action: 'restart' })) toast('Réglages enregistrés. CasparCG redémarre : les sorties reviennent dans quelques secondes.', 'ok');
 });
 const loadLog = async () => { $('#logText').textContent = await (await fetch('/api/log')).text(); const p = $('#logText'); p.scrollTop = p.scrollHeight; };
 $('#btnLog').addEventListener('click', () => { $('#dlgLog').showModal(); loadLog(); });
 $('#logRefresh').addEventListener('click', loadLog);
-$('#btnDiag').addEventListener('click', () => post('/api/caspar', { action: 'diag' }));
-$('#btnRestart').addEventListener('click', async () => { await post('/api/caspar', { action: 'restart' }); setTimeout(loadLog, 1500); });
+$('#btnDiag').addEventListener('click', () => send('/api/caspar', { action: 'diag' }));
+$('#btnRestart').addEventListener('click', async () => { await send('/api/caspar', { action: 'restart' }); setTimeout(loadLog, 1500); });
+$('#logCopy').addEventListener('click', async () => {
+  const txt = $('#logText').textContent;
+  try { await navigator.clipboard.writeText(txt); toast('Journal copié dans le presse-papiers.', 'ok', 3500); }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('#logText')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast('Journal sélectionné : faire Ctrl+C pour le copier.', 'info'); }
+});
+$('#btnReport').addEventListener('click', async () => {
+  // un seul fichier pour l'assistance : journal + réglages + mesures (à la place des photos d'écran)
+  try {
+    const r = await fetch('/api/report'); if (!r.ok) throw new Error(await r.text());
+    const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'RegieSim-rapport.zip';
+    const a = el('a', { href: URL.createObjectURL(await r.blob()), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast(`Rapport enregistré : « ${name} » dans le dossier Téléchargements (une copie est aussi dans RegieSim\\logs\\dernier-rapport.zip).`, 'ok', 12000);
+  } catch (e) { toast('Rapport impossible : ' + (e.message || 'le simulateur ne répond pas'), 'bad', 9000); }
+});
+$('#btnHelp').addEventListener('click', () => { $('#helpVersion').textContent = state ? 'RégieSim ' + state.version : ''; $('#dlgHelp').showModal(); });
 $('#btnQuit').addEventListener('click', async () => {
-  if (!confirm('Arrêter le simulateur et couper les sorties SDI ?')) return;
+  if (!(await ask('Arrêter le simulateur et couper les sorties SDI ?', 'Quitter'))) return;
   await fetch('/api/quit').catch(() => {});
   document.body.innerHTML = '<p style="padding:40px;font-size:18px">Simulateur arrêté. Vous pouvez fermer cette fenêtre.</p>'; setTimeout(() => window.close(), 600);
 });
@@ -438,8 +555,80 @@ $('#btnPrint').addEventListener('click', (e) => {
 });
 
 buildPlan(); buildCams(); select(2);
-connect(apply, (ok) => { if (!ok) { $('#caspar').textContent = 'Simulateur déconnecté'; $('#caspar').className = 'pill bad'; } });
+connect(apply, (ok) => {
+  if (ok || offline) return; offline = true;
+  $('#caspar').textContent = 'Simulateur déconnecté'; $('#caspar').className = 'pill bad';
+  setBanner('Simulateur déconnecté : la fenêtre noire « RegieSim » a peut-être été fermée. Relancer RegieSim.exe ; cette page se reconnecte toute seule.', true);
+});
 requestAnimationFrame(frame);
+// horloge de la régie (heure du PC du simulateur)
+setInterval(() => { const v = new Date(serverNow()).toLocaleTimeString('fr-FR'); if ($('#clock').textContent !== v) $('#clock').textContent = v; }, 250);
+
+// ================= la scripte : décomptes à voix haute, sur cet ordinateur seulement =================
+// Les annonces sont jouées par cette page (balises audio du navigateur) : rien n'est envoyé à CasparCG,
+// elles ne peuvent donc pas sortir en SDI. Le calcul des instants est dans annonces.js.
+let bank = null, saying = null, saysTimer = 0, audioBlocked = false;
+const sounds = {};
+function says(text, warn) { const b = $('#scripteSays'); b.textContent = text; b.className = 'says' + (warn ? ' warn' : ''); }
+function say(id, force) {
+  const cfg = state && state.config; if (!bank || !bank[id] || (!force && !(cfg && cfg.scripte))) return;
+  const a = sounds[id] || (sounds[id] = new Audio(`annonces/${id}.mp3`));
+  if (saying && saying !== a) saying.pause();
+  saying = a; a.volume = Math.max(0, Math.min(1, (cfg ? cfg.scripte_volume : 80) / 100)); a.currentTime = 0;
+  clearTimeout(saysTimer);
+  a.play().then(() => {
+    audioBlocked = false; says('« ' + bank[id].text + ' »');
+    saysTimer = setTimeout(() => says(''), Math.max(1.2, bank[id].dur + 0.9) * 1000);
+  }).catch((e) => {
+    // le navigateur refuse le son tant qu'on n'a pas cliqué dans la page (page rechargée pendant l'émission)
+    if (e && e.name === 'NotAllowedError') { audioBlocked = true; says('La scripte est muette : cliquer n\'importe où dans la page pour autoriser le son.', true); }
+  });
+}
+document.addEventListener('pointerdown', () => { if (audioBlocked) { audioBlocked = false; says(''); } });
+const scripte = new Scripte((id) => say(id));
+function rebuildCues() {
+  const durs = {}; if (bank) for (const id in bank) durs[id] = bank[id].dur;
+  if (!scenario) scripte.setCues([], 0);
+  else if (scenario.kind === 'foot') scripte.setCues(footCues(scenario.foot, !state || state.config.scripte_replays !== false, durs), scenario.duration);
+  else scripte.setCues(plateauCues(scenario, durs), scenario.duration);
+}
+fetch('annonces/annonces.json').then((r) => r.json()).then((b) => {
+  bank = b; for (const id in b) { const a = new Audio(`annonces/${id}.mp3`); a.preload = 'auto'; sounds[id] = a; }
+  rebuildCues(); if (state) { scripteKey = ''; drawScripte(state.config); }
+}).catch(() => { bank = null; });
+// Horloge propre, et non celle des aperçus (qui s'arrête quand la fenêtre est cachée). Le métronome tourne dans
+// un « worker » : le navigateur ralentit à un battement par seconde, voire par minute, les minuteries d'une page
+// en arrière-plan, pas celles d'un worker. Sans worker, on retombe sur une minuterie ordinaire.
+const scripteTick = () => { if (!state) return; const st = showTime(state); scripte.tick(st.t, st.live, state.show.status === 'idle'); };
+let scripteClock = 'minuterie';
+try {
+  const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 40);'], { type: 'text/javascript' })));
+  w.onmessage = scripteTick; scripteClock = 'worker';
+  w.onerror = () => { scripteClock = 'minuterie'; setInterval(scripteTick, 40); };
+} catch (e) { setInterval(scripteTick, 40); }
+document.documentElement.dataset.scripteClock = scripteClock;
+
+let scripteKey = '', volTimer = 0;
+function drawScripte(cfg) {
+  const k = [cfg.scripte, cfg.scripte_volume, cfg.scripte_replays, !!bank].join('|'); if (k === scripteKey) return;
+  const replaysChanged = scripteKey.split('|')[2] !== String(cfg.scripte_replays); scripteKey = k;
+  $('#ckScripte').checked = !!cfg.scripte && !!bank; $('#ckScripte').disabled = !bank;
+  $('#ckScripteReplays').checked = cfg.scripte_replays !== false; $('#ckScripteReplays').disabled = !cfg.scripte || !bank;
+  if (document.activeElement !== $('#scripteVol')) $('#scripteVol').value = cfg.scripte_volume;
+  $('#scripteVol').disabled = $('#btnScripteTest').disabled = !bank;
+  if (replaysChanged) rebuildCues();
+}
+$('#ckScripte').addEventListener('change', (e) => {
+  if (!e.target.checked && saying) saying.pause();
+  send('/api/scripte', { on: e.target.checked });
+  toast(e.target.checked ? 'Scripte activée : les décomptes sont dits à voix haute sur cet ordinateur (jamais dans le SDI).' : 'Scripte coupée.', 'info', 3500);
+});
+$('#ckScripteReplays').addEventListener('change', (e) => send('/api/scripte', { replays: e.target.checked }));
+$('#scripteVol').addEventListener('input', (e) => {
+  const v = +e.target.value; if (state) state.config.scripte_volume = v; if (saying) saying.volume = v / 100;
+  clearTimeout(volTimer); volTimer = setTimeout(() => send('/api/scripte', { volume: v }), 300);
+});
+$('#btnScripteTest').addEventListener('click', () => say('test', true));
 
 // ================= football =================
 function applyFootUI() {
@@ -454,11 +643,17 @@ function applyFootUI() {
   if (!f) stopFootAudio();
 }
 
-$('#btnNewMatch').addEventListener('click', () => post('/api/foot', { action: 'new' }));
-$('#footMinutes').addEventListener('change', (e) => post('/api/foot', { minutes: +e.target.value }));
-$('#ckAutoDraw').addEventListener('change', (e) => post('/api/foot', { autodraw: e.target.checked }));
-$('#ckHud').addEventListener('change', (e) => post('/api/foot', { hud: e.target.checked }));
-$('#ckComm').addEventListener('change', (e) => post('/api/foot', { commentary: e.target.checked }));
+$('#btnNewMatch').addEventListener('click', async () => {
+  if (state && state.show.status !== 'idle' && !(await ask('Le match est en cours ou en pause. En tirer un nouveau l\'arrête.', 'Nouveau match'))) return;
+  send('/api/foot', { action: 'new' });
+});
+$('#footMinutes').addEventListener('change', async (e) => {
+  if (state && state.show.status !== 'idle' && !(await ask('Changer la durée tire un nouveau match : celui en cours s\'arrête.', 'Changer la durée'))) { e.target.value = String(state.foot.minutes); return; }
+  send('/api/foot', { minutes: +e.target.value });
+});
+$('#ckAutoDraw').addEventListener('change', (e) => send('/api/foot', { autodraw: e.target.checked }));
+$('#ckHud').addEventListener('change', (e) => send('/api/foot', { hud: e.target.checked }));
+$('#ckComm').addEventListener('change', (e) => send('/api/foot', { commentary: e.target.checked }));
 
 let lastComm = null;
 function drawFootPanel(s) {
@@ -486,7 +681,7 @@ function buildPitchMap() {
     svg('rect', { x: sx > 0 ? 47 : -52.5, y: -9.16, width: 5.5, height: 18.32, ...line }, g);
     svg('rect', { x: sx > 0 ? 52.5 : -54.5, y: -3.66, width: 2, height: 7.32, fill: '#e8eaf0', opacity: 0.8 }, g);
   }
-  const t = svg('text', { x: 0, y: 44, 'text-anchor': 'middle', 'font-size': 2.6, fill: '#667085' }, g); t.textContent = 'TRIBUNE PRINCIPALE — CAMÉRAS';
+  const t = svg('text', { x: -59, y: 45, 'text-anchor': 'start', 'font-size': 2.6, fill: '#667085' }, g); t.textContent = 'TRIBUNE PRINCIPALE — CAMÉRAS'; // à gauche : les caméras sont au centre
   const bt = svg('text', { x: 0, y: 39.5, 'text-anchor': 'middle', 'font-size': 2, fill: '#667085' }, g); bt.textContent = 'bancs de touche';
   pmCams = {};
   for (const id of [1, 2, 3, 4]) {
@@ -534,7 +729,8 @@ function buildFootConducteur() {
       el('div', { class: 'h' }, el('span', { class: 'n', text: i + 1 }), el('span', { class: 't', text: s.title }), el('span', { class: 'src', text: s.source || '—' }),
         el('span', { class: 'time', text: `${mmss(s.start)} · ${mmss(s.dur)}` })),
       s.notes ? el('div', { class: 'notes', text: s.notes }) : null);
-    sec.addEventListener('click', () => post('/api/show', { action: 'seek', t: s.start }));
+    sec.querySelector('.h .t').after(el('span', { class: 'remain' }));
+    sec.addEventListener('click', () => send('/api/show', { action: 'seek', t: s.start }));
     box.append(sec);
   });
   box.append(el('div', { class: 'panel-title', style: 'margin:10px 0 0 8px' }, 'Fil du match ', el('span', { class: 'hint', text: 'les actions apparaissent quand elles ont eu lieu ; cliquer pour revoir' })), el('div', { class: 'feed', id: 'feed' }));
@@ -549,35 +745,35 @@ function drawFeed(t, active) {
   for (const e of evs.slice().reverse()) {
     const min = e.t < m.pre ? '—' : `${Math.min(Math.floor((e.t - m.pre) / 60) + 1, Math.ceil(m.length / 60))}'`;
     const row = el('div', { class: 'ev ' + e.k, title: 'Revoir cette action (reprise 6 s avant)' }, el('b', { text: min }), el('span', { text: e.text }));
-    row.addEventListener('click', () => post('/api/show', { action: 'seek', t: Math.max(0, e.t - 6) }));
+    row.addEventListener('click', () => send('/api/show', { action: 'seek', t: Math.max(0, e.t - 6) }));
     box.append(row);
   }
 }
 function tickFoot(st) {
   const sh = state.show, md = fstadium.md, m = md.m, t = Math.min(st.t, scenario.duration), active = sh.status !== 'idle';
-  $('#tc').textContent = mmss(t); document.querySelector('.tc').classList.toggle('live', sh.status === 'playing');
-  $('#btnPlay').textContent = sh.status === 'playing' ? '❚❚ Pause' : sh.status === 'paused' ? '▶ Reprendre' : '▶ Lancer le match';
-  $('#barPos').style.left = (t / scenario.duration * 100) + '%';
-  let si = -1; if (active) scenario.sections.forEach((s, i) => { if (t >= s.start) si = i; });
-  if (si !== curSec) { curSec = si; document.querySelectorAll('#cond .sec').forEach((e, i) => { e.classList.toggle('cur', i === si); e.classList.toggle('done', si >= 0 && i < si); }); }
+  tickCommon(t, '▶ Lancer le match');
   drawFeed(t, active);
-  const who = $('#nowWho'), text = $('#nowText'), next = $('#nextMedia');
+  const who = $('#nowWho'), text = $('#nowText');
   const h = hudModel(md, t);
   if (!active) { who.textContent = 'Avant-match'; text.textContent = 'Les caméras tournent : vous pouvez vérifier vos sources. Le match n\'est connu de personne.'; }
   else if (t < m.pre) {
     who.textContent = t < m.lineup ? 'Entrée des joueurs' : t < m.disperse ? 'Alignement des équipes' : 'Avant-match';
-    text.textContent = `Coup d'envoi dans ${mmss(Math.max(0, Math.ceil(m.pre - t)))}`;
+    text.textContent = t < m.lineup ? 'Les arbitres puis les deux équipes sortent du tunnel.' : t < m.disperse ? 'Les joueurs saluent le public, face aux caméras.' : 'Chacun rejoint sa place.';
   }
   else {
     who.textContent = `${h.ended ? 'Fin du match' : 'Match ' + h.clock} — ${m.teams[0].short} ${h.score[0]}-${h.score[1]} ${m.teams[1].short}`;
     const last = md.events.filter((e) => e.big && e.t <= t && t - e.t < 12).pop();
     text.textContent = last ? last.text : 'Jeu en cours.';
   }
-  next.className = 'next'; next.textContent = '';
-  if (active) {
+  // décompte : ralenti (prioritaire), sinon coup d'envoi, fin du match, fin de l'émission
+  if (!active) setCountdown(`Prêt — coup d'envoi ${left(m.pre)} après le lancement`, null, 'idle');
+  else {
     const cur = md.replayAt(t), up = md.replays.find((r) => r.start > t && r.start - t <= 4);
-    if (cur) { next.className = 'next replay'; next.textContent = `${cur.title} à l'antenne sur la CAM 3 — retour au direct dans ${Math.max(0, Math.ceil(cur.start + cur.dur - t))} s`; }
-    else if (up) { next.className = 'next soon'; next.textContent = `Ralenti prêt sur la CAM 3 : il part dans ${Math.ceil(up.start - t)} s`; }
+    if (cur) setCountdown(`${cur.title} · CAM 3 — retour au direct dans`, cur.start + cur.dur - t, 'replay');
+    else if (up) setCountdown('Ralenti prêt sur la CAM 3 — il part dans', up.start - t, 'soon');
+    else if (t < m.pre) setCountdown('Coup d\'envoi dans', m.pre - t, urgency(m.pre - t));
+    else if (t < m.end) setCountdown('Fin du match dans', m.end - t, urgency(m.end - t));
+    else setCountdown('Fin de l\'émission dans', scenario.duration - t, urgency(scenario.duration - t));
   }
   // commentaire en cours (sous-titre pour l'enseignant)
   const cm = active && (state.foot ? state.foot.commentary !== false : true) ? (m.calls || []).find((c) => t >= c.t && t < c.t + c.d + 0.4) : null;

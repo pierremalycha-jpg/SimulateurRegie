@@ -32,19 +32,34 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   un ralenti = lecture d'un instant passé). Pendant le football, le canal 4 joue `cam.html?id=4` au lieu du
   lecteur média. `agents.go` : agents Déroulement / Ressources (niveau de détail `foot_detail` 0-3) /
   Superviseur, notes dans `logs/agents.csv`. `.claude/agents/` : les mêmes rôles pour les relectures de code.
+- La « scripte » (1.7) : `websrc/annonces.js` (calcul pur des instants : décomptes avant/après chaque média, coup d'envoi,
+  ralentis ; testé par `tools/test_annonces.mjs`) ; les annonces sont jouées par `ui.js` avec des balises audio, donc par la
+  sortie son du PC de l'interface, **jamais** par CasparCG (rien à voir avec `voice_output`). Fichiers `web/annonces/*.mp3`
+  + `annonces.json`, embarqués dans l'exécutable (fabriqués par `content/annonces/build_annonces.py`). Réglages
+  `scripte`, `scripte_volume`, `scripte_replays` (`/api/scripte`). `report.go` : rapport zip pour l'assistance (`/api/report`).
 - `content/` : fabrication des contenus (voix, musiques, clips). Voix et habillage générés avec Higgsfield
   dans `content/higgsfield/` (voir `SOURCES.md`). `build/medias/` : voix et clips livrés.
+- `tools/test_interface.js` : essai de l'interface dans Chromium, simulateur lancé à côté (scripte, décompte, raccourcis,
+  confirmations, réglages refusés, rapport) ; `tools/test_annonces.mjs` : calcul des annonces.
 - `tools/bench.js` : banc de mesure du moteur 3D sur rendu logiciel ; `tools/benchfoot.js` : idem pour le
   football (simulateur lancé à côté).
 
 ## Commandes
 - `npm install` puis `./build.sh` : construit `web/dist` et `build/RegieSim.exe` (+ `build/regiesim-linux`).
-- `go test ./...` : tests de la logique (niveaux, note, migration des réglages).
+- `go test ./...` : tests de la logique (niveaux, note, migration des réglages). `node tools/test_annonces.mjs` : annonces
+  de la scripte. Simulateur local lancé : `node tools/test_interface.js` (40 vérifications de l'interface).
 - `./package.sh` : assemble `dist/RegieSim` et le zip à livrer.
 - Essai local sans Windows : `REGIESIM_DIR=<dossier avec medias/> REGIESIM_NOBROWSER=1 build/regiesim-linux`,
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (2 décembre 2026)
+- Version 1.7 (demande de l'utilisateur : « une voix qui sort uniquement de l'ordinateur, pas sur la sortie MÉDIA, pour annoncer
+  les timings, les décomptes ») : la scripte (voix « Nora », Eleven v4 via Higgsfield, 39 fichiers, ≈ 12 crédits essais compris)
+  et une passe de confort sur l'interface : grand décompte coloré, temps restant, raccourcis (Espace, ← →, 1-4, S, E, J, ?),
+  confirmations en cours d'émission, messages d'erreur (toasts), réglages regroupés, volets repliables, rapport zip.
+  Corrigé au passage : l'écran restait sur le football si l'on changeait d'émission juste après une remise à zéro (réponse
+  en retard dans `loadScenario`). configVersion 7. Le rendu envoyé en SDI n'est pas touché (`cam.js` identique à la 1.6).
+  Vérifié ici dans Chromium ; **pas entendu sur le PC de la régie** (sortie audio Windows, volume) : demander un retour.
 - Version 1.6 (football) : entrée des joueurs (66 s avant le coup d'envoi), ralentis sans volet (image figée
   1 s au début et à la fin, la transition est faite au mélangeur), commentaires (57 phrases Eleven v4 via Higgsfield,
   voix « Andre » et « Julian », `content/commentaire/`, `medias/COMMENTAIRE`, couche 24, `footcomment.go`),

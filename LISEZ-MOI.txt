@@ -1,10 +1,16 @@
-RÉGIESIM 1.6 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 1.7 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
 
-NOUVEAU EN 1.6 (football) : entrée des joueurs avant le coup d'envoi,
-commentaires du match selon les actions, ralentis sans volet (la transition se
-fait au mélangeur), rendu du stade nettement allégé. Voir le point 6.
-(Le football et ses trois « agents » sont arrivés en 1.5.)
+NOUVEAU EN 1.7 : la SCRIPTE, une voix qui annonce les décomptes (« Reportage
+dans trente secondes… cinq, quatre, trois, deux, un, top ! »). Elle sort
+uniquement par l'ordinateur, jamais par les sorties SDI. Et une interface plus
+confortable : grand décompte coloré, temps restant, raccourcis clavier,
+confirmations, messages d'erreur visibles, rapport en un fichier pour
+l'assistance. Voir le point 5 (« LA SCRIPTE » et « CONFORT D'UTILISATION »).
+Mise à jour depuis la 1.6 : il suffit de remplacer RegieSim.exe et ce fichier.
+
+(1.6 : entrée des joueurs, commentaires du match, ralentis sans volet, stade
+allégé. 1.5 : le football et ses trois « agents ».)
 
 RégieSim fabrique une émission de plateau virtuelle (présentatrice + invité, voix de
 synthèse) et l'envoie vers votre mélangeur par les 4 sorties SDI de la carte
@@ -119,13 +125,82 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     - Les médias partent automatiquement au bon moment sur la sortie 4, comme si
       un opérateur les lançait au « top ». Entre deux médias, le suivant est
       « calé » (première image en pause).
-    - Le panneau de droite affiche le conducteur, le texte dit en ce moment et le
-      compte à rebours avant le prochain média.
+    - Le panneau de droite affiche le conducteur, le texte dit en ce moment et,
+      sous la barre de temps, le GRAND DÉCOMPTE avant le prochain événement :
+      « REPORTAGE DANS 00:12 », puis « FIN DU MÉDIA DANS 00:25 ». Il est bleu
+      quand il reste du temps, orange sous 10 secondes, rouge sous 5 secondes.
+      À côté de l'horloge : le temps restant avant la fin de l'émission.
     - « Pause » : la réplique en cours sera rejouée depuis son début à la reprise.
-    - Cliquer une ligne du conducteur pour reprendre à cet endroit.
+    - Cliquer une séquence du conducteur pour reprendre à cet endroit. Le bouton
+      « Texte » d'une séquence affiche ses répliques sans y sauter.
     - « Imprimer » : conducteur + texte complet, à distribuer aux élèves.
     - Avant le lancement et pendant les médias, les personnages restent vivants
       (ils patientent) : on peut répéter les cadres plateau « hors antenne ».
+
+  LA SCRIPTE (nouveau en 1.7)
+    - Une voix féminine annonce les décomptes, comme la scripte d'une vraie régie :
+        . avant un média : « Reportage dans une minute », « … dans trente
+          secondes », « … dans dix secondes », puis « cinq, quatre, trois, deux,
+          un, top ! » (le « top » tombe à l'instant où le média part) ;
+        . avant la fin d'un média : « Fin du reportage dans trente secondes »,
+          « … dans dix secondes », puis « cinq, quatre, trois, deux, un, top ! »
+          (retour plateau) ;
+        . « Fin de l'émission. Merci à tous. » à la fin.
+      Au lancement de l'émission fournie, elle compte donc tout de suite
+      « cinq, quatre, trois, deux, un, top ! » (générique).
+    - Football : « Le coup d'envoi dans trente secondes », « … dans dix
+      secondes », « Ralenti prêt sur la trois » (4 secondes avant chaque ralenti),
+      « Le ralenti se termine », « Fin du match dans une minute », « … dans dix
+      secondes ». Pour que les élèves surveillent seuls la CAM 3, décocher « La
+      scripte annonce les ralentis » dans le cadre « Match de football ».
+    - OÙ SORT CETTE VOIX : uniquement par la sortie son de l'ordinateur
+      (haut-parleurs ou casque du PC, la sortie audio par défaut de Windows).
+      Elle est jouée par la fenêtre de l'interface et n'est jamais envoyée à
+      CasparCG : elle ne peut donc pas se retrouver sur la sortie MÉDIA ni sur
+      une autre sortie SDI. (Attention seulement si le son de Windows est
+      lui-même raccordé au mélangeur ou à la console : dans ce cas, baisser ou
+      couper la scripte.)
+    - Réglage : ligne « Son sur ce poste », sous le texte en cours. Case
+      « Scripte » (ou touche S), curseur de volume, bouton « Tester » qui lui
+      fait dire une phrase d'essai. Ce qu'elle dit s'affiche aussi à l'écran.
+      Le réglage est mémorisé d'une séance à l'autre.
+    - Elle parle depuis la fenêtre de l'interface : laisser cette fenêtre ouverte
+      (de préférence visible à l'écran).
+      Si la page vient d'être rechargée en pleine émission, le navigateur peut
+      refuser le son tant qu'on n'a pas cliqué dans la page : un message rouge le
+      dit, un clic n'importe où suffit.
+    - Si l'on saute dans le conducteur, elle ne récite pas ce qui a été sauté ;
+      si une annonce tomberait en plein décompte, elle est dite un peu plus tôt
+      ou pas du tout (les chiffres ont toujours la priorité).
+    - « Écoute du programme », sur la même ligne (ou touche E) : fait entendre
+      sur l'ordinateur les voix du plateau, les médias et le stade. C'est
+      l'ancienne case « Écoute du plateau sur ce poste ».
+
+  CONFORT D'UTILISATION (nouveau en 1.7)
+    - Raccourcis clavier (bouton « ? » en haut à droite pour l'aide-mémoire) :
+        Espace      lancer / pause / reprendre (même après avoir cliqué une case)
+        ← et →      séquence précédente / suivante du conducteur
+        1 2 3 4     sélectionner une caméra
+        S           couper / remettre la scripte
+        E           écoute du programme sur l'ordinateur
+        J           ouvrir le Journal
+    - Une confirmation est demandée avant une « Remise à zéro », un changement
+      d'émission ou un « Nouveau match » quand l'émission est en cours : un clic
+      malheureux ne fait plus perdre l'exercice.
+    - Une action refusée (par exemple deux flux sur le même connecteur dans les
+      Réglages) est maintenant expliquée à l'écran au lieu de passer inaperçue.
+    - L'heure du PC est affichée en haut à droite ; l'onglet du navigateur
+      indique le temps écoulé.
+    - Les cadres « Contrôle des liaisons », « Fluidité des sorties », « Agents » et
+      « Lecteur média » se replient d'un clic sur leur titre (pratique sur un
+      petit écran, pour laisser la place au conducteur). Le bandeau jaune du
+      mode démonstration peut être masqué.
+    - Les Réglages sont rangés par thème (sorties SDI, son, image, CasparCG).
+    - « Journal » -> « Enregistrer un rapport (zip) » : un seul fichier qui
+      contient le journal, les réglages et les mesures (performance.csv,
+      agents.csv). Il est enregistré dans le dossier Téléchargements, avec une
+      copie dans RegieSim\logs\dernier-rapport.zip : c'est le fichier à
+      m'envoyer en cas de problème, à la place des photos d'écran.
 
   LECTEUR MÉDIA
     - Chaque clip peut aussi être calé / lancé / arrêté à la main.
@@ -200,8 +275,9 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
   À L'ÉCRAN DE L'ENSEIGNANT
     - les 4 moniteurs, le plan du terrain (joueurs, ballon et ce que cadre
       chaque caméra) ;
-    - l'annonce du ralenti : « Ralenti prêt sur la CAM 3 : il part dans 3 s »,
-      puis « … retour au direct dans 6 s » ;
+    - l'annonce du ralenti dans le grand décompte : « Ralenti prêt sur la CAM 3
+      — il part dans 00:03 » (orange), puis « … retour au direct dans 00:06 »
+      (rouge). La scripte le dit aussi à voix haute (voir le point 5) ;
     - le fil du match : les actions apparaissent quand elles ont eu lieu
       (jamais avant). Cliquer une action pour la revoir (reprise 6 s avant) ;
     - « Nouveau match » (nouveau tirage), durée du match (5 à 20 minutes),
@@ -340,8 +416,22 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     - Mettre à jour le pilote de la carte graphique ; essayer un autre « Moteur
       graphique » dans les Réglages.
 
-  Dans tous les cas : le bouton « Journal » affiche ce qui s'est passé. Une photo
-  de cette fenêtre suffit pour un diagnostic.
+  Dans tous les cas : le bouton « Journal » affiche ce qui s'est passé. Le plus
+  simple est d'y cliquer « Enregistrer un rapport (zip) » et de m'envoyer ce
+  fichier (à défaut, une photo de la fenêtre).
+
+  La scripte ne dit rien
+    - Vérifier la case « Scripte » et le curseur de volume (ligne « Son sur ce
+      poste »), puis cliquer « Tester » : la phrase d'essai doit s'entendre sur
+      les haut-parleurs du PC. Sinon, vérifier le volume de Windows et la sortie
+      audio choisie dans Windows (icône haut-parleur de la barre des tâches).
+    - Un message rouge « La scripte est muette » : cliquer n'importe où dans la
+      page.
+    - La fenêtre de l'interface doit rester ouverte, de préférence visible à
+      l'écran : si elle est réduite ou cachée longtemps, Windows et le
+      navigateur peuvent la mettre en sommeil et des annonces peuvent manquer.
+    - Deux fenêtres de l'interface ouvertes en même temps : la scripte parle
+      deux fois. N'en garder qu'une.
 
 
   Football : l'image saccade
@@ -358,15 +448,16 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 
 9. À SAVOIR
 -----------
-  - Mise à jour depuis une version précédente : remplacer RegieSim.exe, ce fichier,
-    et copier le dossier « medias\COMMENTAIRE » (nouveau en 1.6 : les
-    commentaires du football). Depuis une version antérieure à la 1.4, remplacer
+  - Mise à jour depuis la 1.6 : remplacer RegieSim.exe et ce fichier, c'est tout
+    (la voix de la scripte est à l'intérieur de RegieSim.exe). Depuis une version
+    plus ancienne : copier aussi le dossier « medias\COMMENTAIRE » (commentaires
+    du football, arrivés en 1.6) ; depuis une version antérieure à la 1.4, remplacer
     aussi « medias\ETOILES » et « medias\CLIPS » (voix, reportage, génériques
     et pub refaits en 1.4). Vos réglages, votre plan de plateau,
     le dossier casparcg et vos propres scénarios sont conservés ; les réglages sont
     mis à niveau automatiquement (votre choix de qualité est gardé ; depuis la 1.3 :
-    voix du plateau sur la sortie MÉDIA). Les sons du stade sont fabriqués au
-    premier lancement dans medias\FOOT.
+    voix du plateau sur la sortie MÉDIA ; depuis la 1.7 : scripte activée). Les
+    sons du stade sont fabriqués au premier lancement dans medias\FOOT.
   - Le fichier logs\performance.csv des versions précédentes est renommé
     performance_v1.2.csv (le nouveau a des colonnes en plus pour le football).
   - Version 1.4 : nouvelles voix, plus naturelles (présentatrice, invité, voix off
@@ -374,6 +465,13 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     4 min 24) ; une réplique change : « Notez bien la date. » (au lieu de « On
     note la date. »). Toutes les voix sont au même niveau (-19 LUFS, comme les
     clips).
+  - Version 1.7 : la scripte et la nouvelle interface sont vérifiées ici dans un
+    navigateur (les annonces partent au bon instant, à quelques centièmes de
+    seconde près, et aucune n'est envoyée à CasparCG ; le texte de chaque annonce
+    a été contrôlé par reconnaissance vocale). Ce qui reste à vérifier chez vous,
+    à la première séance : que la voix s'entend bien sur les haut-parleurs du PC
+    de la régie, et à quel volume. Le calcul des images envoyées en SDI n'a pas
+    été modifié par cette version.
   - Cette version est vérifiée sur banc d'essai logiciel (déroulé, configuration
     et commandes envoyées à CasparCG, rendu des caméras, agents), mais je ne
     dispose pas d'une DeckLink Duo 2 : l'allègement de la 1.2 et le coût du
@@ -389,8 +487,8 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 
 10. CRÉDITS
 ----------
-  Voix de synthèse : ElevenLabs (modèle Eleven v4), générées avec Higgsfield (émission
-  et commentaires du football).
+  Voix de synthèse : ElevenLabs (modèle Eleven v4), générées avec Higgsfield (émission,
+  commentaires du football et scripte).
   Génériques et pub : images, musiques et voix générées avec Higgsfield. Émission,
   personnages, musiques et clips entièrement fictifs, créés pour le simulateur.
   Clubs, joueurs, publicités et sons du stade fictifs, fabriqués par le

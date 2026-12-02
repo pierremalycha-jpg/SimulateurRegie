@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "1.6"
+const version = "1.7"
 
 // ---------- configuration ----------
 
@@ -58,10 +58,13 @@ type Config struct {
 	FootHud        bool     `json:"foot_scorebug"`           // football : score et chrono incrustés sur les 4 caméras
 	FootDetail     int      `json:"foot_detail"`             // football : niveau de détail du stade (agent « Ressources »)
 	FootCommentary bool     `json:"foot_commentary"`         // football : commentaires audio (voix Higgsfield)
+	Scripte        bool     `json:"scripte"`                 // annonces vocales (décomptes) jouées par l'ordinateur, jamais dans le SDI
+	ScripteVolume  int      `json:"scripte_volume"`          // volume des annonces, 0 à 100
+	ScripteReplays bool     `json:"scripte_replays"`         // football : la scripte annonce aussi les ralentis
 	Version        int      `json:"config_version"`          // sert à migrer les anciens fichiers config.json
 }
 
-const configVersion = 6
+const configVersion = 7
 
 // migrateConfig met à niveau un config.json écrit par une version précédente.
 func migrateConfig(c *Config) bool {
@@ -88,8 +91,30 @@ func migrateConfig(c *Config) bool {
 	if c.Version < 6 {
 		c.FootCommentary, c.FootDetail = true, 1
 	}
+	// v6 -> v7 : la « scripte » (annonces des décomptes sur l'ordinateur seulement) ; rien d'autre ne change
+	if c.Version < 7 {
+		c.Scripte, c.ScripteVolume, c.ScripteReplays = true, 80, true
+	}
 	c.Version = configVersion
 	return true
+}
+
+// migrationNotes : ce qui a changé pour l'utilisateur entre la version de son config.json et celle-ci.
+func migrationNotes(old int, c Config) []string {
+	var out []string
+	if old < 4 {
+		out = append(out, "tout le son (voix + médias) sort maintenant sur la sortie MÉDIA (SDI 4).")
+	}
+	if old < 5 {
+		out = append(out, fmt.Sprintf("scénario football (match de %d min, nouveau tirage à chaque remise à zéro).", c.FootMinutes))
+	}
+	if old < 6 {
+		out = append(out, "football : commentaires du match, stade allégé (niveau de détail 1).")
+	}
+	if old < 7 {
+		out = append(out, "la « scripte » annonce les décomptes sur la sortie audio de l'ordinateur (jamais dans le SDI) ; elle se coupe d'un clic dans l'interface.")
+	}
+	return out
 }
 
 // voiceChannels renvoie les canaux CasparCG qui jouent les voix du plateau.
@@ -117,7 +142,8 @@ func defaultConfig() Config {
 		Outputs:       []Output{{"cam1", 1}, {"cam2", 3}, {"cam3", 2}, {"media", 4}},
 		EmbeddedAudio: true, VoiceOutput: "media", SystemAudio: false, ScreenPreview: false,
 		AudioLeadMs: 60, OpenBrowser: true, EnableGPU: true, Quality: "auto", AutoTier: defaultTier, BufferDepth: 6,
-		FootMinutes: 8, FootAutoDraw: true, FootHud: true, FootCommentary: true, FootDetail: 1, Version: configVersion,
+		FootMinutes: 8, FootAutoDraw: true, FootHud: true, FootCommentary: true, FootDetail: 1,
+		Scripte: true, ScripteVolume: 80, ScripteReplays: true, Version: configVersion,
 	}
 }
 
@@ -422,6 +448,22 @@ func (a *App) routes() http.Handler {
 		}
 		return nil
 	})
+	// la scripte : annonces jouées par le navigateur de l'interface (rien n'est envoyé à CasparCG)
+	post("/api/scripte", func(b map[string]any) error {
+		a.mu.Lock()
+		if v, ok := b["on"].(bool); ok {
+			a.cfg.Scripte = v
+		}
+		if v, ok := b["volume"].(float64); ok {
+			a.cfg.ScripteVolume = int(clamp(v, 0, 100))
+		}
+		if v, ok := b["replays"].(bool); ok {
+			a.cfg.ScripteReplays = v
+		}
+		a.mu.Unlock()
+		a.saveConfig()
+		return nil
+	})
 	post("/api/overlay", func(b map[string]any) error {
 		a.mu.Lock()
 		if v, ok := b["ident"].(bool); ok {
@@ -457,6 +499,7 @@ func (a *App) routes() http.Handler {
 		c.Version = configVersion
 		c.BufferDepth = int(clamp(float64(c.BufferDepth), 2, 25))
 		c.VoiceOutput = validVoiceOutput(c.VoiceOutput)
+		c.ScripteVolume = int(clamp(float64(c.ScripteVolume), 0, 100))
 		c.AutoTier, c.AutoSettled = defaultTier, false // enregistrer les réglages relance le calibrage automatique de la qualité
 		a.cfg = c
 		a.render = newRenderState()
@@ -500,6 +543,7 @@ func (a *App) routes() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte(strings.Join(a.caspar.Log(), "\n")))
 	})
+	mux.HandleFunc("/api/report", a.serveReport)
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("{}"))
 		go func() { time.Sleep(200 * time.Millisecond); a.shutdown() }()
@@ -553,10 +597,9 @@ func main() {
 	}
 	oldVersion := a.cfg.Version
 	if migrateConfig(&a.cfg) {
-		if oldVersion < 4 {
-			log.Printf("Réglages mis à niveau : tout le son (voix + médias) sort maintenant sur la sortie MÉDIA (SDI 4).")
+		for _, m := range migrationNotes(oldVersion, a.cfg) {
+			log.Printf("Réglages mis à niveau : %s", m)
 		}
-		log.Printf("Réglages mis à niveau : scénario football (match de %d min, nouveau tirage à chaque remise à zéro).", a.cfg.FootMinutes)
 		a.saveConfig()
 	}
 	if len(a.cfg.Outputs) != 4 || duplicateDevice(a.cfg.Outputs) > 0 {

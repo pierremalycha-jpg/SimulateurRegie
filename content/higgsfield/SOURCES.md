@@ -87,3 +87,22 @@ Modèle `elevenlabs_v4`, réglages par défaut (≈ 0,3 à 0,9 crédit la phrase
 Le cri « BUUUT ! » était souvent compris « Bot » ou « Butte » : les phrases de but sont écrites « Buuuuut ! »,
 « Il y a but ! » ou « Et c'est le but ! ». Contrôle par Whisper de chaque phrase : les écarts restants sont l'accent
 (« Cue de sifflet », « corneur ») et les noms d'équipes écrits en minuscules.
+
+## Annonces de la scripte (version 1.7) — Eleven v4 via Higgsfield
+
+34 prises dans `annonces/` (un mp3 par phrase, tel que téléchargé), textes dans `content/annonces/phrases.json`.
+`python3 content/annonces/build_annonces.py` en fait les 39 fichiers de `web/annonces/` (mono 44,1 kHz, 96 kbit/s,
+silences coupés, un seul niveau : -16 LUFS, crête ≤ -1,5 dBTP) et `annonces.json` (durées et textes). La prise `count`
+(« Cinq. Quatre. Trois. Deux. Un. Top ! ») est découpée en `n5` … `n1`, `top` d'après les silences, avec le même gain
+pour les six. Ces fichiers sont embarqués dans l'exécutable et joués par le navigateur de l'interface (jamais par CasparCG).
+
+| Rôle | Voix Higgsfield (préréglage) | Phrases |
+|---|---|---|
+| Scripte | « Nora » `d081b915-6623-4a44-bacf-80d0f1c90a03` | « Générique / Reportage / Publicité / Média dans une minute, trente secondes, dix secondes », « Fin du … dans … », décompte, fin de l'émission, coup d'envoi, ralentis, fin du match, phrase d'essai |
+
+Modèle `elevenlabs_v4`, réglages par défaut (0,23 crédit la phrase ; ≈ 12 crédits en tout avec les essais et les reprises).
+« Nora » a été choisie parmi 9 voix féminines sur « Fin du reportage dans trente secondes. » : elle est bien comprise par
+Whisper et ne sert nulle part ailleurs dans l'émission (la scripte ne doit pas être confondue avec une voix du programme).
+Contrôle par Whisper « medium » : six phrases ont été reprises (« Fin » compris « Fond » sur trois prises ; « Coup
+d'envoi » compris « Cue d'envoi », devenu « Le coup d'envoi … » ; « Fin du ralenti » devenu « Le ralenti se termine. »).
+Écart restant : « Ralenti prêt » est transcrit « Ralentis près » (homophones).
