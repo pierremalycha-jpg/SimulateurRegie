@@ -1,5 +1,14 @@
-RÉGIESIM 1.8 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 1.9 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
+
+NOUVEAU EN 1.9 : un DÉCOR DE PLATEAU PLUS SOIGNÉ. Sol et praticable cirés qui
+reflètent le décor, halos autour des sources lumineuses, faisceaux des
+projecteurs dans une légère brume, bureau au plateau verni avec le titre de
+l'émission rétroéclairé en façade, grand écran redessiné, plantes, ombres de
+contact. Cela ne demande rien de plus au PC pendant l'émission : le décor est
+toujours calculé une seule fois par caméra, puis réutilisé comme une image.
+Voir le point 5 (« LE DÉCOR »). Mise à jour depuis la 1.6, la 1.7 ou la 1.8 :
+il suffit de remplacer RegieSim.exe et ce fichier.
 
 NOUVEAU EN 1.8 : des PERSONNAGES RÉALISTES sur le plateau. La présentatrice et
 l'invité ne sont plus des silhouettes dessinées : ce sont deux personnages de
@@ -10,8 +19,7 @@ quatre fois moins de commandes de dessin, presque rien pour le processeur. Et
 l'agent « Ressources » surveille maintenant aussi le plateau : si l'image
 saccade, il revient de lui-même aux personnages simplifiés, avant toute baisse
 de définition. Voir le point 5 (« LES PERSONNAGES ») et le point 7.
-Mise à jour depuis la 1.6 ou la 1.7 : il suffit de remplacer RegieSim.exe et ce
-fichier (les personnages sont à l'intérieur de RegieSim.exe).
+(Les personnages sont à l'intérieur de RegieSim.exe.)
 
 (1.7 : la scripte, qui annonce les décomptes à voix haute sur l'ordinateur, et
 une interface plus confortable. 1.6 : entrée des joueurs, commentaires du match,
@@ -114,6 +122,26 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     - Les caméras sont visibles à l'image : si la CAM 2 est dans le champ de la
       CAM 1, on la verra dans le plan large, comme sur un vrai plateau.
     - Le placement est mémorisé d'une séance à l'autre.
+
+  LE DÉCOR (nouveau en 1.9)
+    - Ce qui change à l'image : le sol et le praticable rond sont cirés et
+      reflètent le mur lumineux, la table et les colonnes ; les filets et les
+      colonnes lumineuses ont un halo ; les projecteurs du gril dessinent des
+      faisceaux dans une légère brume ; la table a un plateau verni, le titre
+      « PLEIN CADRE » rétroéclairé en façade et deux filets lumineux ; le grand
+      écran a un nouveau fond ; les plantes et les fauteuils sont redessinés ;
+      des ombres douces assoient la table et les plantes sur le sol.
+    - Ce que cela coûte : rien pendant l'émission. Depuis la 1.2, le décor est
+      calculé une seule fois par caméra et gardé comme une image ; seuls les
+      personnages sont redessinés à chaque image. Les reflets, les halos et les
+      faisceaux font partie de cette image calculée une fois.
+    - Le calcul du décor lui-même est plus long qu'avant (environ deux fois).
+      Il n'a lieu qu'au lancement, quand on change la qualité, et quand on lâche
+      une caméra après l'avoir déplacée : l'image met un instant de plus à
+      redevenir nette. Pendant qu'on déplace une caméra, l'image provisoire n'a
+      ni reflets, ni halos, ni faisceaux : ils reviennent dès qu'on la lâche.
+    - Les caméras, les plans d'origine et le plan du plateau ne changent pas.
+      Le football n'est pas concerné.
 
   LES PERSONNAGES (nouveau en 1.8)
     - Claire (la présentatrice) et Marc (l'invité) sont maintenant des
@@ -519,6 +547,15 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     4 min 24) ; une réplique change : « Notez bien la date. » (au lieu de « On
     note la date. »). Toutes les voix sont au même niveau (-19 LUFS, comme les
     clips).
+  - Version 1.9 (décor) : vérifié ici, sur le banc sans carte graphique : le coût
+    d'une image est le même qu'en 1.8 (plan large environ 9 ms, plan serré 21 ms
+    avec les personnages simplifiés ; 15 et 32 ms avec les réalistes), l'image
+    reste exacte au pixel près, et le décor se recalcule à l'identique après un
+    changement de qualité ou un passage par le football. Le calcul du décor
+    passe de 0,6 à 1,2 seconde sur ce banc (bien moins avec une carte
+    graphique). Non vérifié : l'aspect au mélangeur en 1080i50 (les filets
+    lumineux et le texte fin peuvent scintiller légèrement) ; me le dire si
+    c'est gênant, tout se règle.
   - Version 1.8 : ce qui est vérifié ici, sur un banc SANS carte graphique (le
     pire cas) : l'image est exacte (aucun pixel faux après 30 secondes
     d'émission), les personnages réalistes ne demandent presque rien au

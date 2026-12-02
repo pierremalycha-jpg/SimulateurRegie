@@ -51,7 +51,7 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 - `tools/test_interface.js` : essai de l'interface dans Chromium, simulateur lancé à côté (scripte, décompte, raccourcis,
   confirmations, réglages refusés, rapport) ; `tools/test_annonces.mjs` : calcul des annonces.
 - `tools/check_plateau.js` : garde-fou du rendu du plateau (poids, géométrie, processeur, image exacte, coût en rendu
-  logiciel des deux styles de personnages) ; `tools/faux_caspar.js` + `tools/test_repli.js` : faux CasparCG (pages jouées
+  logiciel des deux styles de personnages, durée du précalcul du décor) ; `tools/faux_caspar.js` + `tools/test_repli.js` : faux CasparCG (pages jouées
   dans Chromium) et essai de bout en bout du repli automatique des personnages. Agent de relecture associé :
   `.claude/agents/plateau-graphisme.md`.
 - `tools/bench.js` : banc de mesure du moteur 3D sur rendu logiciel ; `tools/benchfoot.js` : idem pour le
@@ -67,6 +67,14 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (2 décembre 2026)
+- Version 1.9 (l'utilisateur a dit « oui pour le décor » après la 1.8) : décor du plateau enrichi dans `buildSet`
+  (`scene.js`) — sol et praticable réfléchissants (`mirror` : `Reflector` de three.js en couche additive), halos
+  (`BLOOM`, passes dans `Studio.bake`), faisceaux (`beamMat`), bureau verni au titre rétroéclairé, écran, plantes,
+  taches d'ombre et de lueur (`decal`). Tout est dans le précalcul : coût par image identique à la 1.8, image exacte ;
+  précalcul soigné 0,6 -> 1,2 s sur le banc logiciel ; la version rapide (`draft`) n'a ni reflets, ni halos, ni lueurs
+  (`this.soft`). Listes `reflectors` / `noDepth` / `soft` à tenir à jour si l'on ajoute un objet transparent au décor
+  (sinon il entre dans la profondeur et masque les personnages). Pas de nouveau réglage (configVersion 8 inchangé).
+  **Jamais vu en régie**, ni au mélangeur en 1080i50 (scintillement possible des filets lumineux).
 - Version 1.8 (demande de l'utilisateur : « personnages plus réalistes, par exemple Rocketbox de Microsoft, sans alourdir
   ni faire ramer comme avant ; ajoute un agent qui le vérifie » ; il trouvait l'image « un peu simple et un peu brute ») :
   Claire = `Business_Female_02`, Marc = `Male_Adult_05`. Mesures sur le banc logiciel : processeur 0,19 ms/image avec

@@ -9,10 +9,11 @@
 //   3. part du processeur dans la page (identique sur un vrai PC) ;
 //   4. image exacte : après 30 s d'émission en redessin partiel, aucun pixel ne diffère d'un redessin complet ;
 //   5. coût d'une image en rendu logiciel : simplifiés dans le budget, réalistes au plus 2 fois les simplifiés
-//      (au-delà, l'agent « Ressources » du simulateur reviendrait de toute façon aux simplifiés).
+//      (au-delà, l'agent « Ressources » du simulateur reviendrait de toute façon aux simplifiés) ;
+//   6. durée du précalcul du décor (reflets du sol, halos lumineux) : version soignée et version rapide.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 const base = process.argv[2] || 'http://127.0.0.1:8090', ROOT = path.join(__dirname, '..');
-const LIMITS = { avatarsKo: 5000, cpuMs: 0.6, softRatio: 2.0, budgetMs: 40 };
+const LIMITS = { avatarsKo: 5000, cpuMs: 0.6, softRatio: 2.0, budgetMs: 40, bakeMs: 2500, draftMs: 320 };
 let bad = 0; const verdict = (ok, text) => { if (!ok) bad++; console.log(`${ok ? 'OK       ' : 'À REVOIR '} ${text}`); };
 
 (async () => {
@@ -31,7 +32,9 @@ let bad = 0; const verdict = (ok, text) => { if (!ok) bad++; console.log(`${ok ?
     await p.evaluate(() => window.__cpu(100)); let cpu = 1e9; for (let k = 0; k < 4; k++) cpu = Math.min(cpu, await p.evaluate(() => window.__cpu(250)));
     await p.evaluate(() => window.__cpu(750)); // 30 s d'émission (gestes, regards, paroles) en redessin partiel
     const check = await p.evaluate(() => window.__check());
-    await p.close(); return { real, ms: bench.frame, calls: bench.calls, tris: bench.tris, cpu, diff: check.diff };
+    // précalcul du décor : version soignée puis version rapide (deux passes chacune, la plus courte), puis remise au propre
+    const bake = await p.evaluate(() => { window.__bake(false); const full = Math.min(window.__bake(false), window.__bake(false)), draft = Math.min(window.__bake(true), window.__bake(true)); window.__bake(false); return { full, draft }; });
+    await p.close(); return { real, ms: bench.frame, calls: bench.calls, tris: bench.tris, cpu, diff: check.diff, bake };
   };
   const R = {};
   for (const id of [1, 2, 3]) { R[id] = { simple: await run(id, 'simple'), real: await run(id, 'real') };
@@ -48,6 +51,11 @@ let bad = 0; const verdict = (ok, text) => { if (!ok) bad++; console.log(`${ok ?
   const worstS = Math.max(...[1, 2, 3].map((id) => R[id].simple.ms)), ratio = Math.max(...[1, 2, 3].map((id) => R[id].real.ms / R[id].simple.ms));
   verdict(worstS <= LIMITS.budgetMs, `rendu logiciel, personnages simplifiés : ${worstS.toFixed(1)} ms par image au plus (budget ${LIMITS.budgetMs} ms)`);
   verdict(ratio <= LIMITS.softRatio, `rendu logiciel, personnages réalistes : ${ratio.toFixed(2)} fois le coût des simplifiés au plus (limite ${LIMITS.softRatio})`);
+  // Le décor (reflets du sol, halos, matières) n'est calculé qu'au précalcul : il ne doit pas le rendre trop long,
+  // et la version rapide (pendant qu'on déplace une caméra, 5 fois par seconde) doit rester de l'ordre de 200 à 300 ms sur ce banc.
+  const full = Math.max(...[1, 2, 3].map((id) => R[id].real.bake.full)), draft = Math.max(...[1, 2, 3].map((id) => R[id].real.bake.draft));
+  verdict(full <= LIMITS.bakeMs, `précalcul soigné du décor (reflets, halos) : ${Math.round(full)} ms au plus en rendu logiciel (limite ${LIMITS.bakeMs} ms ; il n'a lieu qu'après un déplacement de caméra)`);
+  verdict(draft <= LIMITS.draftMs, `précalcul rapide pendant un déplacement de caméra : ${Math.round(draft)} ms au plus (limite ${LIMITS.draftMs} ms)`);
   verdict(errors.length === 0, 'aucune erreur dans les pages caméra' + (errors.length ? ' : ' + errors.slice(0, 2).join(' | ') : ''));
   fs.writeFileSync(path.join(ROOT, 'build', 'check_plateau.json'), JSON.stringify(R, null, 1));
   console.log(bad ? `\n${bad} point(s) à revoir.` : '\nTout est dans les limites.');

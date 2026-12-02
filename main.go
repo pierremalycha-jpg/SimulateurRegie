@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "1.8"
+const version = "1.9"
 
 // ---------- configuration ----------
 
