@@ -4,11 +4,12 @@ RÉGIESIM 1.8 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 NOUVEAU EN 1.8 : des PERSONNAGES RÉALISTES sur le plateau. La présentatrice et
 l'invité ne sont plus des silhouettes dessinées : ce sont deux personnages de
 la bibliothèque Microsoft Rocketbox (visage, cheveux, vêtements, mains), qui
-parlent, se regardent, hochent la tête et font des gestes comme avant. Ils ne
-demandent pas plus de travail au PC que les anciens (pas plus de triangles,
-quatre fois moins de commandes de dessin), et l'agent « Ressources » surveille
-maintenant aussi le plateau : si le PC ne suit pas, il revient de lui-même aux
-personnages simplifiés. Voir le point 5 (« LES PERSONNAGES ») et le point 7.
+parlent, se regardent, hochent la tête et font des gestes comme avant. Ils
+sont faits pour ne pas alourdir : autant de triangles que les anciens, trois à
+quatre fois moins de commandes de dessin, presque rien pour le processeur. Et
+l'agent « Ressources » surveille maintenant aussi le plateau : si l'image
+saccade, il revient de lui-même aux personnages simplifiés, avant toute baisse
+de définition. Voir le point 5 (« LES PERSONNAGES ») et le point 7.
 Mise à jour depuis la 1.6 ou la 1.7 : il suffit de remplacer RegieSim.exe et ce
 fichier (les personnages sont à l'intérieur de RegieSim.exe).
 
@@ -121,17 +122,25 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
       mêmes places. Marc est un peu plus grand que Claire : pensez à vérifier
       vos cadres (la CAM 3 d'origine le cadre un peu bas ; glisser son point de
       visée ou monter la « Hauteur de visée »).
-    - Ils ne coûtent pas plus cher à calculer que les anciens personnages :
-      environ 16 000 triangles pour les deux (18 600 avant), dessinés en 6
-      commandes au lieu de 28, et moins de 0,2 milliseconde de processeur par
-      image (sur 40 disponibles). Le décor reste calculé une seule fois par
-      caméra, comme depuis la 1.2.
+    - Ce qu'ils demandent au PC : autant de triangles que les anciens
+      personnages (environ 16 000 pour les deux en plan large, 18 600 avant ;
+      8 000 en plan serré, comme avant), dessinés en 3 à 6 commandes au lieu de
+      10 à 28, et environ 0,2 milliseconde de processeur par image (sur 40
+      disponibles). En plus : trois images de texture par personnage, que la
+      carte graphique lit pour chaque point dessiné. Pour une carte graphique,
+      c'est très peu ; sans carte graphique (CasparCG en « rendu logiciel »),
+      c'est 1,6 à 1,8 fois le coût des anciens personnages, et c'est le cas où
+      l'agent les retire. Le décor reste calculé une seule fois par caméra,
+      comme depuis la 1.2.
     - Garde-fou : l'agent « Ressources » (cadre « Agents ») surveille la
-      fluidité pendant le plateau. Si l'image saccade, ou si CasparCG calcule
-      l'image sans carte graphique, il remet de lui-même les personnages
-      simplifiés (les anciens), AVANT de baisser la définition de l'image, et
-      l'écrit dans le Journal. Il ne revient pas en arrière tout seul : pour
-      réessayer les personnages réalistes, « Réglages » -> « Enregistrer ».
+      fluidité pendant le plateau. Si l'image saccade, si CasparCG calcule
+      l'image sans carte graphique, ou si la définition était déjà réduite sur
+      ce PC, il remet de lui-même les personnages simplifiés (les anciens),
+      AVANT que la définition de l'image ne baisse, et l'écrit dans le Journal.
+      Il ne revient pas en arrière pendant la séance (pas d'allers-retours à
+      l'antenne) ; au lancement suivant de RégieSim, les personnages réalistes
+      sont réessayés. Pour les réessayer tout de suite : « Réglages » ->
+      « Enregistrer ».
     - Choix à la main : « Réglages » -> « Personnages du plateau » :
       « Automatique » (conseillé), « Réalistes, toujours » ou « Simplifiés ».
     - Le football n'est pas concerné : ses joueurs, vus de loin, restent
@@ -341,7 +350,8 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
       la raison des points retirés. La note la plus basse est rappelée en haut de
       l'écran (« Agents 10/10 »).
     Leurs interventions sont écrites dans le Journal ; les notes, toutes les
-    10 secondes, dans logs\agents.csv.
+    10 secondes, dans logs\agents.csv (depuis la 1.8 : aussi pendant le
+    plateau, quand CasparCG tourne).
 
   Les personnages restent stylisés : l'objectif est de travailler le choix des
   plans, le rythme, le lancement des ralentis et le retour au direct.
@@ -514,14 +524,19 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     d'émission), les personnages réalistes ne demandent presque rien au
     processeur, et l'agent revient bien aux personnages simplifiés quand le
     calcul se fait sans carte graphique (essai complet avec un faux CasparCG).
-    Sur ce banc sans carte graphique, les personnages réalistes coûtent environ
+    Sur ce banc sans carte graphique, les personnages réalistes coûtent 1,6 à
     1,8 fois les simplifiés : c'est précisément le cas où l'agent les retire.
+    Les personnages simplifiés, eux, coûtent exactement ce qu'ils coûtaient en
+    1.7. Une relecture indépendante a trouvé deux défauts dans le garde-fou
+    (ordre au démarrage, repli pour de mauvaises raisons) : ils sont corrigés.
     Ce qui n'est PAS vérifié : la fluidité sur le PC de la régie, avec sa vraie
     carte graphique et le vrai CasparCG. Avec une carte graphique, je m'attends
-    à ce qu'il n'y ait aucune différence, mais seule la première séance le
+    à ce qu'il n'y ait pas de différence, mais seule la première séance le
     dira : regarder la note de fluidité et le cadre « Agents », et m'envoyer le
     rapport (« Journal » -> « Enregistrer un rapport ») si l'agent a simplifié
-    les personnages.
+    les personnages. Autre point à regarder au mélangeur, en 1080i50 : le col
+    rayé de Claire peut scintiller légèrement en plan large (rayures fines) ;
+    me le dire si c'est gênant, je changerai de personnage ou de texture.
   - Version 1.7 : la scripte et la nouvelle interface sont vérifiées ici dans un
     navigateur (les annonces partent au bon instant, à quelques centièmes de
     seconde près, et aucune n'est envoyée à CasparCG ; le texte de chaque annonce

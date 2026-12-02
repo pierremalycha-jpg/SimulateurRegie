@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -155,7 +156,7 @@ func TestRessourcesStopsStrayCam4OnPlateau(t *testing.T) {
 	}
 	o.Pages[4].Silent, o.Now = 30, now.Add(4*time.Second)
 	g.Tick(o)
-	if g.res.Fixed != 1 || g.res.Status != "ok" {
+	if g.res.Fixed != 1 || g.res.Status != "veille" { // (les pages affichent encore le football : rien à mesurer)
 		t.Fatalf("après l'arrêt : corrigé %d, état %s", g.res.Fixed, g.res.Status)
 	}
 }
@@ -399,5 +400,100 @@ func TestMigrationToV8(t *testing.T) {
 	}
 	if !softGPU("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device)") || softGPU("ANGLE (NVIDIA GeForce GTX 1660)") {
 		t.Fatal("détection du rendu logiciel")
+	}
+}
+
+// Au démarrage, tant que les personnages réalistes peuvent encore être retirés, le réglage de la définition attend :
+// c'est l'agent qui agit le premier, jamais l'inverse.
+func TestPeopleHoldDefinitionDuringStartup(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 16; i++ { // de 2 s à 32 s après « prêt », PC qui peine dès le lancement
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.ReadyFor, o.Score, o.Pages[1].FPS = float64(2+2*i), 4, 12
+		before := f.holds
+		g.Tick(o)
+		if len(f.simple) == 0 && f.holds == before {
+			t.Fatalf("à %.0f s : le réglage de la définition doit attendre tant que les personnages sont réalistes", o.ReadyFor)
+		}
+	}
+	if len(f.simple) != 1 {
+		t.Fatalf("PC qui peine dès le lancement : personnages simplifiés une fois le démarrage passé (appels %v)", f.simple)
+	}
+}
+
+func TestPeopleKeptWhenOnlyTheProcessorIsBusy(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 20; i++ {
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.CPU = 97 // un autre logiciel occupe le processeur, mais l'image est fluide
+		g.Tick(o)
+	}
+	if len(f.simple) != 0 {
+		t.Fatalf("image fluide : un processeur chargé par autre chose ne fait pas retirer les personnages réalistes (%v)", f.simple)
+	}
+}
+
+func TestPeopleKeptJustAfterFootball(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 10; i++ { // 20 s après le retour au plateau : pages en rechargement, cadence basse
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.SinceSelect, o.Score, o.Pages[1].FPS, o.Pages[2].FPS = float64(2*i), 5, 16, 22
+		g.Tick(o)
+	}
+	if len(f.simple) != 0 {
+		t.Fatalf("retour du football : le pic de rechargement ne fait pas perdre les personnages réalistes (%v)", f.simple)
+	}
+	// une page qui affiche encore le stade ne compte pas dans les mesures du plateau
+	o := plateau(now.Add(40 * time.Second))
+	for id := 1; id <= 3; id++ {
+		o.Pages[id].Eng, o.Pages[id].FPS = "foot", 10
+	}
+	g.Tick(o)
+	if len(f.simple) != 0 || g.res.Status != "veille" {
+		t.Fatalf("pages encore sur le football : rien à mesurer (appels %v, état %s)", f.simple, g.res.Status)
+	}
+}
+
+func TestPeopleSimplifiedWhenDefinitionAlreadyReduced(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	o := plateau(now)
+	o.Tier = 4 // 720p : niveau trouvé lors d'une séance précédente sur un PC trop juste
+	g.Tick(o)
+	if len(f.simple) != 1 || !f.simple[0] {
+		t.Fatalf("définition déjà réduite : personnages simplifiés sans attendre que l'image saccade (%v)", f.simple)
+	}
+}
+
+func TestSupervisorCatchesDefinitionLoweredFirst(t *testing.T) {
+	g, _ := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 6; i++ {
+		o := plateau(now.Add(time.Duration(i) * 10 * time.Second))
+		o.Tier = 4
+		g.mu.Lock()
+		g.res.lastRun = o.Now
+		g.supervise(o) // l'agent, lui, n'a rien fait
+		g.mu.Unlock()
+	}
+	if g.res.Note > 6 {
+		t.Fatalf("définition réduite avec les personnages réalistes encore là : note %.0f", g.res.Note)
+	}
+}
+
+func TestPeopleImposedRealisticMessage(t *testing.T) {
+	g, _ := newTestAgents()
+	now := time.Now()
+	var o obs
+	for i := 0; i < 5; i++ {
+		o = plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.PeopleAuto, o.Score, o.Pages[1].FPS = false, 5, 15
+		g.Tick(o)
+	}
+	if !strings.Contains(g.res.Summary, "imposés dans les Réglages") || strings.Contains(g.res.Summary, "même avec les personnages simplifiés") {
+		t.Fatalf("message quand « Réalistes » est imposé : %s", g.res.Summary)
 	}
 }

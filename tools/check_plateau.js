@@ -39,8 +39,8 @@ let bad = 0; const verdict = (ok, text) => { if (!ok) bad++; console.log(`${ok ?
   await b.close();
 
   verdict([1, 2, 3].every((id) => R[id].real.real && !R[id].simple.real), 'les personnages demandés sont bien ceux qui sont à l\'image (réalistes chargés, simplifiés sinon)');
-  verdict(R[1].real.tris <= R[1].simple.tris * 1.1 && R[1].real.calls <= R[1].simple.calls,
-    `géométrie du plan large : ${R[1].real.tris} triangles en ${R[1].real.calls} commandes (réalistes) contre ${R[1].simple.tris} en ${R[1].simple.calls} (simplifiés)`);
+  verdict([1, 2, 3].every((id) => R[id].real.tris <= R[id].simple.tris * 1.1 && R[id].real.calls <= R[id].simple.calls),
+    'géométrie (réalistes contre simplifiés) : ' + [1, 2, 3].map((id) => `CAM ${id} ${R[id].real.tris} triangles en ${R[id].real.calls} commandes contre ${R[id].simple.tris} en ${R[id].simple.calls}`).join(' · '));
   const cpu = Math.max(...[1, 2, 3].map((id) => R[id].real.cpu));
   verdict(cpu <= LIMITS.cpuMs, `part du processeur avec les personnages réalistes : ${cpu.toFixed(2)} ms par image au plus (limite ${LIMITS.cpuMs} ms, budget d'une image 40 ms)`);
   for (const k of ['simple', 'real']) { const d = [1, 2, 3].map((id) => R[id][k].diff);

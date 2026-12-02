@@ -35,12 +35,10 @@ export class Avatar {
     this.root = new THREE.Group(); this.root.position.set(def.x, 0, def.z); this.root.rotation.y = def.yaw; this.root.visible = false;
     this.root.updateMatrixWorld(true);
     this.rootQ = this.root.quaternion.clone(); this.rootQi = this.rootQ.clone().invert();
-    this.ready = false;
+    this.ready = false; this.R = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
     this.state = { yaw: 0, pitch: 0, mouth: 0, energy: 0, init: false };
     this.headWorld = new THREE.Vector3(def.x, 1.3, def.z);
     this.hands = [-1, 1].map((s) => ({ s, cur: new THREE.Vector3(s * 0.15, deskTop + 0.03, 0.31) }));
-    // volume occupé par la personne assise (jambes et gestes compris) : sert à savoir si une caméra la voit
-    this.box = new THREE.Box3(new THREE.Vector3(def.x - 0.62, 0.05, def.z - 0.45), new THREE.Vector3(def.x + 0.62, 1.64, def.z + 0.95));
   }
 
   // direction donnée dans le repère de la personne (X à sa gauche, Y en haut, Z devant elle) -> repère du plateau
@@ -141,10 +139,13 @@ export class Avatar {
     const nod = speaking ? 0 : nodGate * Math.sin(wall * 9.5) * 0.07;
     const lean = 0.045 + st.energy * 0.035 + noise(wall * 0.31, sd + 9) * 0.012 + breath * 0.004;
     const sway = noise(wall * 0.19, sd + 4) * 0.018, tw = st.yaw * 0.16 + noise(wall * 0.23, sd) * 0.03;
-    const R = [
-      [lean * 0.6, tw * 0.5, sway * 0.6], [lean * 0.4 - breath * 0.006, tw * 0.5, sway * 0.4],
-      [st.pitch * 0.25 + nod * 0.4, st.yaw * 0.22, 0],
-      [st.pitch * 0.47 + emph + nod * 0.6 + noise(wall * 0.41, sd + 5) * 0.02, st.yaw * 0.4 + noise(wall * 0.37, sd + 6) * 0.03 + st.energy * noise(wall * 1.3, sd + 7) * 0.06, noise(wall * 0.29, sd + 8) * 0.03 + st.energy * noise(wall * 1.1, sd + 3) * 0.04]];
+    const R = this.R; // (tableaux réutilisés : aucune allocation mémoire dans cette fonction)
+    R[0][0] = lean * 0.6; R[0][1] = tw * 0.5; R[0][2] = sway * 0.6;
+    R[1][0] = lean * 0.4 - breath * 0.006; R[1][1] = tw * 0.5; R[1][2] = sway * 0.4;
+    R[2][0] = st.pitch * 0.25 + nod * 0.4; R[2][1] = st.yaw * 0.22; R[2][2] = 0;
+    R[3][0] = st.pitch * 0.47 + emph + nod * 0.6 + noise(wall * 0.41, sd + 5) * 0.02;
+    R[3][1] = st.yaw * 0.4 + noise(wall * 0.37, sd + 6) * 0.03 + st.energy * noise(wall * 1.3, sd + 7) * 0.06;
+    R[3][2] = noise(wall * 0.29, sd + 8) * 0.03 + st.energy * noise(wall * 1.1, sd + 3) * 0.04;
     let pw = this.spineQ; // orientation du parent dans le repère du plateau, propagée le long de la chaîne
     for (let i = 0; i < this.spine.length; i++) {
       const sp = this.spine[i], r = R[i];

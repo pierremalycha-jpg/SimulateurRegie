@@ -21,6 +21,7 @@ async function stop(key) { if (pages[key]) { await pages[key].close().catch(() =
 function answer(cmd) {
   const verb = cmd.split(/\s+/)[0].toUpperCase();
   let m;
+  if (verb === 'KILL') { setTimeout(quit, 50); return '202 KILL OK'; } // le simulateur demande l'arrêt
   if (verb === 'VERSION') return '201 VERSION OK\r\n2.5.1 faux CasparCG (essais)';
   if (verb === 'INFO') { // un canal avec sa sortie DeckLink et le son muet de la couche 5, qui avance en temps réel
     const t = ((Date.now() - t0) / 1000 % 20).toFixed(3);
@@ -44,5 +45,7 @@ net.createServer((sock) => {
   });
   sock.on('error', () => {});
 }).listen(port, '127.0.0.1');
-const quit = async () => { if (browser) await browser.close().catch(() => {}); process.exit(0); };
+async function quit() { if (browser) await browser.close().catch(() => {}); process.exit(0); }
 process.on('SIGTERM', quit); process.on('SIGINT', quit);
+// le simulateur a disparu sans prévenir (essai interrompu) : on ne reste pas à tourner pour rien
+const parent = process.ppid; setInterval(() => { if (process.ppid !== parent) quit(); }, 2000);

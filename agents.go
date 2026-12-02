@@ -61,6 +61,7 @@ type obs struct {
 	People     string
 	PeopleAuto bool
 	Soft       bool
+	Tier       int // niveau de rendu en cours (au-delà de 3 : la définition est déjà réduite)
 }
 
 // worstCost : coût d'image le plus élevé parmi les pages vivantes
@@ -429,7 +430,8 @@ func (g *Agents) stepPeople(o obs) {
 	alive := false
 	minFPS := 0
 	for id := 1; id <= 3; id++ {
-		if p := o.Pages[id]; p.alive() {
+		// (une page qui affiche encore le football, juste après un retour au plateau, ne compte pas)
+		if p := o.Pages[id]; p.alive() && p.Eng != "foot" {
 			alive = true
 			if p.FPS > 0 && (minFPS == 0 || p.FPS < minFPS) {
 				minFPS = p.FPS
@@ -447,8 +449,12 @@ func (g *Agents) stepPeople(o obs) {
 		budget = 40
 	}
 	slow := minFPS > 0 && float64(minFPS) < 0.93*1000/budget
-	high := (o.Score >= 0 && o.Score < 8) || slow || (cost > 0 && cost > 0.6*budget) || o.CPU > 92
-	if o.ReadyFor < 25 { // démarrage : les pages se chargent, on laisse passer ce pic
+	// Seule l'image compte ici : un processeur chargé par autre chose n'est pas une raison de retirer les
+	// personnages réalistes (ils ne lui demandent presque rien).
+	high := (o.Score >= 0 && o.Score < 8) || slow || (cost > 0 && cost > 0.6*budget)
+	// démarrage, ou retour du football : les pages se chargent, on laisse passer ce pic
+	starting := o.ReadyFor < 25 || o.SinceSelect < 25
+	if starting {
 		high = false
 	}
 	why := []string{}
@@ -461,29 +467,33 @@ func (g *Agents) stepPeople(o obs) {
 	if cost > 0.6*budget {
 		why = append(why, fmt.Sprintf("%.0f ms de calcul par image sur %.0f disponibles", cost, budget))
 	}
-	if o.CPU > 92 {
-		why = append(why, fmt.Sprintf("processeur à %.0f %%", o.CPU))
-	}
 	lever := o.People == "real" && o.PeopleAuto // il reste un allègement possible avant de toucher à la définition
+	simplify := func(text string) {
+		a.act(o.Now, text)
+		g.later(func() { g.hooks.setPeople(true) })
+		g.later(func() { g.hooks.holdTier(14 * time.Second) })
+		g.settle, g.peopleHigh, g.peopleDown = o.Now.Add(8*time.Second), time.Time{}, o.Now
+		lever = false
+	}
+	// Tant que les personnages réalistes peuvent encore être retirés, le réglage de la qualité ne doit pas baisser
+	// la définition avant l'agent : pendant le démarrage aussi, il attend (sinon il agirait le premier).
+	if lever && starting {
+		g.later(func() { g.hooks.holdTier(6 * time.Second) })
+	}
 	if lever && o.Now.After(g.settle) {
 		switch {
 		case o.Soft && o.ReadyFor >= 8:
-			a.act(o.Now, "CasparCG calcule l'image sans carte graphique : personnages simplifiés (les personnages réalistes y coûtent le double).")
-			g.later(func() { g.hooks.setPeople(true) })
-			g.later(func() { g.hooks.holdTier(14 * time.Second) })
-			g.settle, g.peopleHigh, g.peopleDown = o.Now.Add(8*time.Second), time.Time{}, o.Now
-			lever = false
+			simplify("CasparCG calcule l'image sans carte graphique : personnages simplifiés (les personnages réalistes y coûtent presque le double).")
+		case o.Tier > defaultTier && o.ReadyFor >= 8:
+			// définition déjà réduite (PC trop juste, niveau trouvé lors d'une séance précédente ou choisi à la main)
+			simplify("La définition de l'image est déjà réduite sur ce PC : personnages simplifiés.")
 		case high:
 			if g.peopleHigh.IsZero() {
 				g.peopleHigh = o.Now
 			}
 			g.later(func() { g.hooks.holdTier(6 * time.Second) }) // la définition attend : on simplifie d'abord les personnages
 			if o.Now.Sub(g.peopleHigh) >= 4*time.Second {
-				a.act(o.Now, fmt.Sprintf("Charge élevée (%s) : personnages simplifiés, plus légers à dessiner.", strings.Join(why, ", ")))
-				g.later(func() { g.hooks.setPeople(true) })
-				g.later(func() { g.hooks.holdTier(14 * time.Second) })
-				g.settle, g.peopleHigh, g.peopleDown = o.Now.Add(8*time.Second), time.Time{}, o.Now
-				lever = false
+				simplify(fmt.Sprintf("Image saccadée (%s) : personnages simplifiés, plus légers à dessiner.", strings.Join(why, ", ")))
 			}
 		default:
 			g.peopleHigh = time.Time{}
@@ -505,6 +515,9 @@ func (g *Agents) stepPeople(o obs) {
 	switch {
 	case high && lever:
 		a.Status = "attention"
+	case high && o.People == "real":
+		a.Status = "attention"
+		a.Summary += " Le PC peine avec les personnages réalistes, imposés dans les Réglages : choisir « Automatique » pour que l'agent puisse les simplifier."
 	case high:
 		a.Status = "attention"
 		a.Summary += " Le PC peine même avec les personnages simplifiés : le réglage automatique de la qualité prend le relais (définition)."
@@ -512,7 +525,7 @@ func (g *Agents) stepPeople(o obs) {
 		a.Status = "ok"
 	}
 	if o.People == "simple" && o.PeopleAuto {
-		a.Summary += " Personnages simplifiés par l'agent : « Réglages » → « Enregistrer » réessaie les personnages réalistes."
+		a.Summary += " Personnages simplifiés par l'agent pour cette séance : les réalistes seront réessayés au prochain lancement (ou par « Réglages » → « Enregistrer »)."
 	}
 }
 
@@ -627,9 +640,14 @@ func (g *Agents) supervise(o obs) {
 		}
 		// personnages réalistes en réglage automatique : une image saccadée doit faire revenir aux personnages stylisés
 		reacting := o.Now.Before(g.settle) || (!g.peopleHigh.IsZero() && o.Now.Sub(g.peopleHigh) < 8*time.Second)
-		if o.People == "real" && o.PeopleAuto && o.Score >= 0 && o.Score < 7 && o.ReadyFor > 40 && !reacting {
+		if o.People == "real" && o.PeopleAuto && o.Score >= 0 && o.Score < 7 && o.ReadyFor > 40 && o.SinceSelect > 40 && !reacting {
 			s -= 4
 			why = append(why, fmt.Sprintf("fluidité à %.0f/10 avec les personnages réalistes, sans retour aux personnages simplifiés", o.Score))
+		}
+		// l'ordre compte : la définition ne doit pas baisser tant que les personnages réalistes sont encore là
+		if o.People == "real" && o.PeopleAuto && o.Tier > defaultTier && o.ReadyFor > 12 && !reacting {
+			s -= 4
+			why = append(why, "définition réduite alors que les personnages réalistes n'ont pas été simplifiés d'abord")
 		}
 		graded = o.Ready && (o.Score >= 0 || (o.Pages[4].alive() && o.SinceSelect > 25)) // sans mesure : rien à noter
 	} else {
@@ -758,7 +776,7 @@ func (a *App) startAgents() {
 				o.MatchBad = bad
 			}
 			a.agents.Tick(o)
-			if n++; n%5 == 0 && o.Foot {
+			if n++; n%5 == 0 && (o.Foot || o.Ready) { // (depuis la 1.8 : aussi pendant le plateau, quand CasparCG tourne)
 				a.logAgents(o)
 			}
 		}
@@ -798,6 +816,7 @@ func (a *App) observe(prevIdle, prevTotal *uint64) obs {
 	o.Detail = a.cfg.FootDetail
 	o.People, o.PeopleAuto = a.peopleLocked(), validPeople(a.cfg.People) == "auto"
 	o.Soft = softGPU(a.render.gpu)
+	o.Tier = a.tierLocked()
 	o.Budget = 1000 / float64(a.expectedFPS()) * float64(tierDiv(a.tierLocked()))
 	for id := 1; id <= 4; id++ {
 		r, ok := a.render.reps[id]

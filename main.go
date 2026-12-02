@@ -62,7 +62,7 @@ type Config struct {
 	ScripteVolume    int      `json:"scripte_volume"`          // volume des annonces, 0 à 100
 	ScripteReplays   bool     `json:"scripte_replays"`         // football : la scripte annonce aussi les ralentis
 	People           string   `json:"people"`                  // personnages du plateau : auto | real (avatars Rocketbox) | simple (stylisés)
-	PeopleAutoSimple bool     `json:"people_auto_simple"`      // en « auto » : l'agent Ressources est revenu aux personnages stylisés (PC trop juste)
+	PeopleAutoSimple bool     `json:"people_auto_simple"`      // en « auto » : l'agent Ressources est revenu aux personnages stylisés (pour la séance en cours)
 	Version          int      `json:"config_version"`          // sert à migrer les anciens fichiers config.json
 }
 
@@ -633,6 +633,10 @@ func main() {
 		}
 		a.saveConfig()
 	}
+	// Le repli vers les personnages simplifiés ne vaut que pour une séance : à chaque lancement, les personnages
+	// réalistes ont de nouveau leur chance (un à-coup passager, un retour du football… ne doit pas les faire
+	// perdre pour toujours). Sur un PC vraiment trop juste, l'agent les retire de nouveau dans la première minute.
+	a.cfg.PeopleAutoSimple = false
 	if len(a.cfg.Outputs) != 4 || duplicateDevice(a.cfg.Outputs) > 0 {
 		log.Printf("Affectation des sorties incohérente dans config.json : retour au réglage d'origine (CAM 1, 2, 3, MÉDIA sur SDI 1, 2, 3, 4).")
 		a.cfg.Outputs = defaultConfig().Outputs

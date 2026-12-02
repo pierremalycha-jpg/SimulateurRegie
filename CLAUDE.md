@@ -37,9 +37,10 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   `Studio.setPeopleStyle('real'|'simple')` bascule entre avatars et personnages stylisés ; les jambes des avatars ne
   bougent jamais (elles ne sont dessinées qu'avec l'image complète qui suit un précalcul). Fichiers `web/avatars/`
   (2 GLB + textures, 3,4 Mo, embarqués), fabriqués par `content/avatars/build_avatars.js` (voir `SOURCES.md`).
-  Réglage `people` (auto | real | simple) et repli `people_auto_simple` : l'agent Ressources (`stepPeople` dans
-  `agents.go`) revient aux stylisés si l'image saccade ou si le rendu est logiciel. Ne sont chargés ni par la CAM 4
-  ni pendant le football.
+  Réglage `people` (auto | real | simple) et repli `people_auto_simple` (remis à zéro à chaque lancement) : l'agent
+  Ressources (`stepPeople` dans `agents.go`) revient aux stylisés si l'image saccade, si le rendu est logiciel ou si la
+  définition est déjà réduite ; tant qu'il peut agir, il fait attendre le réglage de la définition (`holdTier`), démarrage
+  compris. Ni chargés par la CAM 4 ou une page démarrée pendant le football, ni gardés sur la carte graphique pendant un match.
 - La « scripte » (1.7) : `websrc/annonces.js` (calcul pur des instants : décomptes avant/après chaque média, coup d'envoi,
   ralentis ; testé par `tools/test_annonces.mjs`) ; les annonces sont jouées par `ui.js` avec des balises audio, donc par la
   sortie son du PC de l'interface, **jamais** par CasparCG (rien à voir avec `voice_output`). Fichiers `web/annonces/*.mp3`
@@ -69,9 +70,11 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 - Version 1.8 (demande de l'utilisateur : « personnages plus réalistes, par exemple Rocketbox de Microsoft, sans alourdir
   ni faire ramer comme avant ; ajoute un agent qui le vérifie » ; il trouvait l'image « un peu simple et un peu brute ») :
   Claire = `Business_Female_02`, Marc = `Male_Adult_05`. Mesures sur le banc logiciel : processeur 0,19 ms/image avec
-  les avatars ; rendu logiciel 1,8 fois le coût des stylisés (36 ms contre 22 en plan serré, budget 40) ; image exacte
+  les avatars ; rendu logiciel 1,6 à 1,8 fois le coût des stylisés (35 ms contre 22 en plan serré, budget 40) ; image exacte
   au pixel près en redessin partiel. Garde-fous : agent Ressources étendu au plateau (noté par le superviseur),
-  `tools/check_plateau.js`, `tools/test_repli.js`, agent de relecture `plateau-graphisme`. configVersion 8.
+  `tools/check_plateau.js`, `tools/test_repli.js`, agent de relecture `plateau-graphisme` (sa première relecture a trouvé 8
+  défauts, tous corrigés : ordre définition/personnages au démarrage, repli après le football ou sur processeur chargé,
+  faux CasparCG orphelin, avatar hors champ dessiné…). configVersion 8.
   **Jamais vu sur le PC de la régie** : demander la note de fluidité et si l'agent a simplifié les personnages.
   Le décor n'a pas été retouché (piste suivante si l'image paraît encore « brute » : il est précalculé, donc gratuit).
   Attention : ne jamais écrire de texte contenant des accents graves dans un « heredoc » non protégé (`<<EOF`) : le

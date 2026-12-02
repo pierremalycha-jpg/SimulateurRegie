@@ -16,7 +16,17 @@ const state = async () => (await fetch(base + '/api/state')).json();
 let failed = 0; const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok   ' : 'ÉCHEC'} ${name}${detail ? ' — ' + detail : ''}`); };
 let sim = null;
 const start = () => { sim = spawn(path.join(ROOT, 'build', 'regiesim-linux'), [], { env: { ...process.env, REGIESIM_DIR: dir, REGIESIM_NOBROWSER: '1' }, stdio: 'ignore' }); };
-const stopSim = async () => { if (!sim) return; try { await fetch(base + '/api/quit'); } catch (e) { /* déjà arrêté */ } await sleep(1500); try { sim.kill('SIGKILL'); } catch (e) { /* fini */ } sim = null; };
+// Arrêt propre : le simulateur ferme lui-même son CasparCG (il lui laisse quelques secondes) ; on attend qu'il ait
+// fini, et que le port AMCP soit libre, avant de relancer. On ne le tue qu'en dernier recours.
+const portFree = (port) => new Promise((res) => { const k = require('net').connect(port, '127.0.0.1'); k.on('connect', () => { k.destroy(); res(false); }); k.on('error', () => res(true)); });
+const stopSim = async () => {
+  if (!sim) return; const child = sim; sim = null;
+  const gone = new Promise((res) => child.on('exit', res));
+  try { await fetch(base + '/api/quit'); } catch (e) { /* déjà arrêté */ }
+  await Promise.race([gone, sleep(15000)]);
+  try { child.kill('SIGKILL'); } catch (e) { /* fini */ }
+  for (let i = 0; i < 20 && !(await portFree(AMCP)); i++) await sleep(500);
+};
 const waitFor = async (what, secs, fn) => { const t0 = Date.now(); for (;;) { let s = null; try { s = await state(); } catch (e) { /* pas encore lancé */ } if (s && fn(s)) return s; if (Date.now() - t0 > secs * 1000) return null; await sleep(1000); } };
 
 (async () => {
@@ -36,13 +46,23 @@ const waitFor = async (what, secs, fn) => { const t0 = Date.now(); for (;;) { le
   check('le Journal garde la trace de l\'intervention', (await (await fetch(base + '/api/log')).text()).includes('[Agent Ressources]'));
   await stopSim();
 
+  // ----- 1 bis. le repli ne vaut que pour la séance : au lancement suivant, les réalistes sont réessayés -----
+  start();
+  s = await waitFor('état', 30, (x) => !!x.render);
+  check('lancement suivant : les personnages réalistes ont de nouveau leur chance', !!s && s.render.people === 'real', s ? '' : 'pas de réponse');
+  await stopSim();
+
   // ----- 2. « Réalistes » imposé dans les Réglages : l'agent n'y touche pas -----
   config('real'); start();
   s = await waitFor('CasparCG prêt', 60, (x) => x.caspar.state === 'ready');
-  await waitFor('mesures', 40, (x) => Object.keys(x.camfps || {}).length >= 3);
-  await sleep(30000); s = await state();
-  check('« Réalistes » imposé : l\'agent ne change rien, même sans carte graphique', s.render.people === 'real' && !s.render.people_auto, s.agents.res.summary);
+  check('second lancement : faux CasparCG prêt', !!s);
+  s = await waitFor('mesures', 40, (x) => Object.keys(x.camfps || {}).length >= 3);
+  check('second lancement : les 3 pages caméra envoient leurs mesures', !!s);
+  await sleep(34000); s = await state();
+  check('« Réalistes » imposé : l\'agent surveille (il n\'est pas en veille) mais ne change rien, même sans carte graphique',
+    s.render.people === 'real' && !s.render.people_auto && !s.agents.res.summary.includes('En veille') && !s.agents.res.actions.some((a) => a.includes('simplifiés')), s.agents.res.summary);
   await stopSim();
+  check('aucun faux CasparCG ne reste en marche après l\'essai', await portFree(AMCP));
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(failed ? `\n${failed} échec(s).` : '\nRepli automatique vérifié de bout en bout.');
   process.exit(failed ? 1 : 0);

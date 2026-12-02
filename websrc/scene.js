@@ -522,9 +522,16 @@ export class Studio {
   setPeopleStyle(style) {
     this.wantReal = style === 'real';
     if (this.wantReal && !this.avatarsLoad) {
-      this.avatarsLoad = Promise.all(Object.values(this.avatars).map((a) => a.load())).then(
+      // trois essais espacés de 5 s (un fichier arrivé incomplet au démarrage ne condamne pas la séance) ; après
+      // quoi les personnages stylisés restent à l'image
+      const attempt = (left) => Promise.all(Object.values(this.avatars).map((a) => (a.ready ? a : a.load()))).then(
         () => { this.avatarsReady = true; this.applyPeople(); },
-        (e) => { console.warn('Personnages réalistes indisponibles, personnages stylisés conservés :', e && e.message); });
+        (e) => {
+          console.warn(`Personnages réalistes : chargement impossible (${(e && e.message) || e}) — ${left > 0 ? 'nouvel essai dans 5 s' : 'personnages stylisés conservés'}.`);
+          if (left > 0) return new Promise((res) => setTimeout(res, 5000)).then(() => attempt(left - 1));
+          return null;
+        });
+      this.avatarsLoad = attempt(2);
     }
     this.applyPeople();
     return this.wantReal ? this.avatarsLoad : Promise.resolve();
@@ -588,7 +595,9 @@ export class Studio {
     // dessinées avec l'image complète qui suit chaque précalcul du décor, puis laissées telles quelles.)
     const BOXES = this.real ? [[0.3, 1.02, 1.62, -0.32, 0.36], [0.58, 0.62, 1.3, -0.38, 0.72]]
       : [[0.27, 1.08, 1.52, -0.28, 0.3], [0.52, 0.5, 1.24, -0.32, 0.72]];
-    for (const p of Object.values(this.people)) for (const [dx, ya, yb, za, zb] of BOXES) {
+    const LEGS = [0.32, 0.08, 0.74, -0.3, 0.86];
+    // rectangle d'une boîte à l'écran : null si elle est hors champ, 'cross' si elle traverse le plan de la caméra
+    const project = (p, [dx, ya, yb, za, zb]) => {
       let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9, behind = 0;
       for (let k = 0; k < 8; k++) {
         v.set(p.def.x + (k & 1 ? dx : -dx), k & 2 ? yb : ya, p.def.z + (k & 4 ? zb : za), 1).applyMatrix4(m);
@@ -596,17 +605,28 @@ export class Studio {
         const px = (v.x / v.w * 0.5 + 0.5) * w, py = (v.y / v.w * 0.5 + 0.5) * h;
         bx0 = Math.min(bx0, px); bx1 = Math.max(bx1, px); by0 = Math.min(by0, py); by1 = Math.max(by1, py);
       }
-      if (behind === 8) continue;                 // derrière la caméra
-      if (behind > 0) return { full: true };      // à cheval sur le plan de la caméra : on ne prend pas de risque
+      if (behind === 8) return null;              // derrière la caméra
+      if (behind > 0) return 'cross';             // à cheval sur le plan de la caméra : on ne prend pas de risque
       const x0 = Math.max(0, Math.floor(bx0) - 20), y0 = Math.max(0, Math.floor(by0) - 20), x1 = Math.min(w, Math.ceil(bx1) + 20), y1 = Math.min(h, Math.ceil(by1) + 20);
-      if (x1 <= x0 || y1 <= y0) continue;         // hors champ
-      rects.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+      return x1 <= x0 || y1 <= y0 ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; // null : hors champ
+    };
+    // seen : cette caméra voit-elle au moins une partie de la personne (jambes comprises) ? Un personnage
+    // réaliste entièrement hors champ n'est pas envoyé à la carte graphique (plans serrés sur l'autre personne).
+    const seen = {};
+    for (const [key, p] of Object.entries(this.people)) {
+      seen[key] = false;
+      for (const box of BOXES) {
+        const r = project(p, box);
+        if (r === 'cross') return { full: true, seen: { A: true, B: true } };
+        if (r) { rects.push(r); seen[key] = true; }
+      }
+      if (!seen[key] && this.real) seen[key] = !!project(p, LEGS);
     }
-    if (!rects.length) return { empty: true };
+    if (!rects.length) return { empty: true, seen };
     let area = 0, ux0 = 1e9, uy0 = 1e9, ux1 = 0, uy1 = 0;
     for (const r of rects) { area += r.w * r.h; ux0 = Math.min(ux0, r.x); uy0 = Math.min(uy0, r.y); ux1 = Math.max(ux1, r.x + r.w); uy1 = Math.max(uy1, r.y + r.h); }
-    if (area > 0.9 * w * h) return { full: true }; // presque tout l'écran : autant tout recopier d'un coup
-    return { rects, union: { x: ux0, y: uy0, w: ux1 - ux0, h: uy1 - uy0 } };
+    if (area > 0.9 * w * h) return { full: true, seen }; // presque tout l'écran : autant tout recopier d'un coup
+    return { rects, union: { x: ux0, y: uy0, w: ux1 - ux0, h: uy1 - uy0 }, seen };
   }
 
   // Précalcule le décor vu par une caméra : image finale + profondeur.
@@ -676,10 +696,8 @@ export class Studio {
       else if (now - v.lastDraft > 200) v = this.bake(renderer, camId, w, h, true);
     } else if (v.draft && now - this.lastMove >= 300) v = this.bake(renderer, camId, w, h, false);
 
-    if (this.real) { // un personnage hors du champ de cette caméra n'est pas envoyé à la carte graphique
-      this._frustum.setFromProjectionMatrix(this._pm.multiplyMatrices(v.cam.projectionMatrix, v.cam.matrixWorldInverse));
-      for (const a of Object.values(this.avatars)) a.root.visible = this._frustum.intersectsBox(a.box);
-    }
+    // un personnage réaliste hors du champ de cette caméra n'est pas envoyé à la carte graphique
+    if (this.real) for (const k of ['A', 'B']) this.avatars[k].root.visible = v.zones.seen[k];
     this.quad.material = this.blitMat;
     this.blitMat.uniforms.tColor.value = v.rt.texture; this.blitMat.uniforms.tDepth.value = v.rt.depthTexture;
     const z = v.zones, clip = partial && !v.fresh && !z.full;
