@@ -242,11 +242,12 @@ const playing = () => !!state && state.show.status === 'playing';
 $('#btnPlay').addEventListener('click', () => send('/api/show', { action: playing() ? 'pause' : 'play' }));
 $('#btnStop').addEventListener('click', async () => {
   // en cours d'émission, un clic malheureux ferait perdre l'exercice (et, au football, le match lui-même)
-  if (playing() && !(await ask(foot && state.foot && state.foot.autodraw ? 'Le match est en cours. Le remettre à zéro ? Un nouveau match sera tiré au sort.' : 'L\'émission est en cours. La remettre à zéro ?', 'Remettre à zéro'))) return;
+  const lost = foot && state && state.foot && state.foot.autodraw && state.show.status !== 'idle'; // le match serait remplacé par un autre
+  if ((playing() || lost) && !(await ask(lost ? 'Le match est commencé. Le remettre à zéro ? Un nouveau match sera tiré au sort.' : 'L\'émission est en cours. La remettre à zéro ?', 'Remettre à zéro'))) return;
   send('/api/show', { action: 'stop' });
 });
 $('#scenario').addEventListener('change', async (e) => {
-  const id = e.target.value;
+  const id = e.target.value; e.target.blur(); // le clavier revient au déroulé : sinon ← → changeraient encore d'émission
   if (state && state.show.status !== 'idle' && !(await ask('Une émission est en cours ou en pause. Changer d\'émission la remet à zéro.', 'Changer d\'émission'))) { e.target.value = state.show.scenario; return; }
   send('/api/show', { action: 'scenario', id });
 });
@@ -269,7 +270,7 @@ document.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.key === 'ArrowRight' && !range) { e.preventDefault(); seekSection(1); }
   else if (e.key === 'ArrowLeft' && !range) { e.preventDefault(); seekSection(-1); }
-  else if (/^[1-4]$/.test(e.key) && (foot || e.key !== '4')) select(+e.key);
+  else if (/^(Digit|Numpad)[1-4]$/.test(e.code) && (foot || !e.code.endsWith('4'))) select(+e.code.slice(-1)); // position de la touche : sur un clavier français, la rangée du haut donne & é " ' sans Maj
   else if (e.key === 's' || e.key === 'S') $('#ckScripte').click();
   else if (e.key === 'e' || e.key === 'E') $('#ckListen').click();
   else if (e.key === 'j' || e.key === 'J') $('#btnLog').click();
@@ -494,6 +495,7 @@ $('#btnSettings').addEventListener('click', () => {
   $('#sError').hidden = true;
   $('#dlgSettings').showModal();
 });
+$('#dlgSettings').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); $('#sSave').click(); } });
 $('#sSave').addEventListener('click', async () => {
   const err = (m) => { $('#sError').textContent = m; $('#sError').hidden = false; };
   const c = { ...state.config, casparcg_dir: $('#sCaspar').value.trim(), video_mode: $('#sMode').value, buffer_depth: +$('#sBuffer').value || 6, angle_backend: $('#sAngle').value,
@@ -523,13 +525,14 @@ $('#btnReport').addEventListener('click', async () => {
     const r = await fetch('/api/report'); if (!r.ok) throw new Error(await r.text());
     const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'RegieSim-rapport.zip';
     const a = el('a', { href: URL.createObjectURL(await r.blob()), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    toast(`Rapport enregistré : « ${name} » dans le dossier Téléchargements (une copie est aussi dans RegieSim\\logs\\dernier-rapport.zip).`, 'ok', 12000);
+    toast(`Rapport enregistré : « ${name} » dans le dossier Téléchargements` + (r.headers.get('X-Rapport-Copie') === '1' ? ' (une copie est aussi dans RegieSim\\logs\\dernier-rapport.zip).' : '.'), 'ok', 12000);
   } catch (e) { toast('Rapport impossible : ' + (e.message || 'le simulateur ne répond pas'), 'bad', 9000); }
 });
 $('#btnHelp').addEventListener('click', () => { $('#helpVersion').textContent = state ? 'RégieSim ' + state.version : ''; $('#dlgHelp').showModal(); });
 $('#btnQuit').addEventListener('click', async () => {
   if (!(await ask('Arrêter le simulateur et couper les sorties SDI ?', 'Quitter'))) return;
   await fetch('/api/quit').catch(() => {});
+  offline = true; if (saying) saying.pause(); stopVoice(); stopFootAudio();
   document.body.innerHTML = '<p style="padding:40px;font-size:18px">Simulateur arrêté. Vous pouvez fermer cette fenêtre.</p>'; setTimeout(() => window.close(), 600);
 });
 $('#btnPrint').addEventListener('click', (e) => {
@@ -599,7 +602,11 @@ fetch('annonces/annonces.json').then((r) => r.json()).then((b) => {
 // Horloge propre, et non celle des aperçus (qui s'arrête quand la fenêtre est cachée). Le métronome tourne dans
 // un « worker » : le navigateur ralentit à un battement par seconde, voire par minute, les minuteries d'une page
 // en arrière-plan, pas celles d'un worker. Sans worker, on retombe sur une minuterie ordinaire.
-const scripteTick = () => { if (!state) return; const st = showTime(state); scripte.tick(st.t, st.live, state.show.status === 'idle'); };
+const scripteTick = () => {
+  if (!state) return;
+  if (offline) { scripte.tick(0, false, false); return; } // simulateur arrêté ou déconnecté : elle ne continue pas toute seule
+  const st = showTime(state); scripte.tick(st.t, st.live, state.show.status === 'idle');
+};
 let scripteClock = 'minuterie';
 try {
   const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 40);'], { type: 'text/javascript' })));
@@ -648,6 +655,7 @@ $('#btnNewMatch').addEventListener('click', async () => {
   send('/api/foot', { action: 'new' });
 });
 $('#footMinutes').addEventListener('change', async (e) => {
+  e.target.blur();
   if (state && state.show.status !== 'idle' && !(await ask('Changer la durée tire un nouveau match : celui en cours s\'arrête.', 'Changer la durée'))) { e.target.value = String(state.foot.minutes); return; }
   send('/api/foot', { minutes: +e.target.value });
 });

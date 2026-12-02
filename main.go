@@ -484,6 +484,7 @@ func (a *App) routes() http.Handler {
 		raw, _ := json.Marshal(b)
 		a.mu.Lock()
 		c := a.cfg
+		c.Outputs = append([]Output{}, a.cfg.Outputs...) // copie : des réglages refusés ne doivent rien changer en mémoire
 		if err := json.Unmarshal(raw, &c); err != nil {
 			a.mu.Unlock()
 			return fmt.Errorf("réglages invalides")

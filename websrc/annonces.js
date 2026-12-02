@@ -55,7 +55,9 @@ export function plateauCues(sc, durs) {
     if (gap >= 75) add(S - 60, k + '_in60', 1);
     if (gap >= 40) add(S - 30, k + '_in30', 1);
     if (gap >= 14) add(S - 10, k + '_in10', 2);
-    for (let n = 5; n >= 1; n--) if (gap >= n - 0.001) add(S - n, 'n' + n, 3);
+    // après un autre média, le décompte ne commence qu'une fois son « top » de fin dit (0,7 s)
+    const from = prevEnd > 0 ? prevEnd + 0.7 : 0;
+    for (let n = 5; n >= 1; n--) if (S - n >= from - 0.001) add(S - n, 'n' + n, 3);
     add(S, 'top', 3);
     if (m.dur >= 75) add(E - 60, k + '_end60', 1);
     if (m.dur >= 40) add(E - 30, k + '_end30', 1);
@@ -106,19 +108,25 @@ export function plateauCountdown(sc, t) {
 // Scripte : lecteur des annonces. « play(id) » est fourni par la page (voir ui.js).
 export class Scripte {
   constructor(play) {
-    this.play = play; this.cues = []; this.lastT = null; this.wasLive = false; this.duration = 0;
+    this.play = play; this.cues = []; this.lastT = null; this.resume = null; this.wasLive = false; this.duration = 0;
   }
-  setCues(cues, duration) { this.cues = cues || []; this.duration = duration || 0; this.lastT = null; }
+  setCues(cues, duration) { this.cues = cues || []; this.duration = duration || 0; }
   // tick : à appeler souvent (25 fois par seconde) avec le temps de l'émission.
   tick(t, live, idle) {
     if (!live) {
       // l'émission vient de se terminer d'elle-même (et non par une pause ou une remise à zéro en cours de route)
       if (this.wasLive && idle && this.duration > 0 && this.lastT !== null && this.lastT >= this.duration - 1.5) this.play('show_end');
+      // pause : on retient où l'on en était, pour ne pas redire la dernière annonce à la reprise ; remise à zéro : on oublie
+      if (this.lastT !== null) this.resume = this.lastT;
+      if (idle) this.resume = null;
       this.wasLive = false; this.lastT = null; return;
     }
-    // départ, reprise ou saut dans le conducteur : on repart de l'instant présent
-    if (this.lastT === null || t < this.lastT || t - this.lastT > 1.5) this.lastT = t - 0.3;
-    for (const c of due(this.cues, this.lastT, t)) this.play(c.id);
-    this.lastT = t; this.wasLive = true;
+    if (this.lastT === null) {
+      // reprise au même endroit : on continue ; départ, ou reprise ailleurs (réplique rejouée) : on repart de l'instant présent
+      const r = this.resume; this.resume = null;
+      this.lastT = r !== null && Math.abs(t - r) < 0.5 ? r : t - 0.3;
+    } else if (t < this.lastT - 0.5 || t - this.lastT > 1.5) this.lastT = t - 0.3; // saut dans le conducteur
+    if (t > this.lastT) { for (const c of due(this.cues, this.lastT, t)) this.play(c.id); this.lastT = t; }
+    this.wasLive = true;
   }
 }

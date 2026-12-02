@@ -47,7 +47,7 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 ## Commandes
 - `npm install` puis `./build.sh` : construit `web/dist` et `build/RegieSim.exe` (+ `build/regiesim-linux`).
 - `go test ./...` : tests de la logique (niveaux, note, migration des réglages). `node tools/test_annonces.mjs` : annonces
-  de la scripte. Simulateur local lancé : `node tools/test_interface.js` (40 vérifications de l'interface).
+  de la scripte. Simulateur local lancé : `node tools/test_interface.js` (43 vérifications de l'interface).
 - `./package.sh` : assemble `dist/RegieSim` et le zip à livrer.
 - Essai local sans Windows : `REGIESIM_DIR=<dossier avec medias/> REGIESIM_NOBROWSER=1 build/regiesim-linux`,
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.

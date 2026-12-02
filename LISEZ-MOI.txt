@@ -149,7 +149,8 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
       Au lancement de l'émission fournie, elle compte donc tout de suite
       « cinq, quatre, trois, deux, un, top ! » (générique).
     - Football : « Le coup d'envoi dans trente secondes », « … dans dix
-      secondes », « Ralenti prêt sur la trois » (4 secondes avant chaque ralenti),
+      secondes », « Ralenti prêt sur la trois » (environ 4 secondes avant chaque
+      ralenti, sauf si une autre annonce est en cours),
       « Le ralenti se termine », « Fin du match dans une minute », « … dans dix
       secondes ». Pour que les élèves surveillent seuls la CAM 3, décocher « La
       scripte annonce les ralentis » dans le cadre « Match de football ».
@@ -180,13 +181,15 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     - Raccourcis clavier (bouton « ? » en haut à droite pour l'aide-mémoire) :
         Espace      lancer / pause / reprendre (même après avoir cliqué une case)
         ← et →      séquence précédente / suivante du conducteur
-        1 2 3 4     sélectionner une caméra
+        1 2 3 4     sélectionner une caméra (touches du haut du clavier, sans
+                    Maj, ou pavé numérique)
         S           couper / remettre la scripte
         E           écoute du programme sur l'ordinateur
         J           ouvrir le Journal
-    - Une confirmation est demandée avant une « Remise à zéro », un changement
-      d'émission ou un « Nouveau match » quand l'émission est en cours : un clic
-      malheureux ne fait plus perdre l'exercice.
+    - Une confirmation est demandée avant une « Remise à zéro » pendant
+      l'émission (au football, même en pause : le match serait perdu), et avant
+      un changement d'émission ou un « Nouveau match » quand une émission est
+      commencée : un clic malheureux ne fait plus perdre l'exercice.
     - Une action refusée (par exemple deux flux sur le même connecteur dans les
       Réglages) est maintenant expliquée à l'écran au lieu de passer inaperçue.
     - L'heure du PC est affichée en haut à droite ; l'onglet du navigateur

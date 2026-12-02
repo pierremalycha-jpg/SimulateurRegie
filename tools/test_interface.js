@@ -77,6 +77,12 @@ const check = (name, cond, detail = '') => { n++; if (!cond) failed++; console.l
   const t2 = (await state()).show.t;
   check('flèches : séquence suivante puis précédente', t1 > 155 && t1 < 157 && t2 > 103 && t2 < 105, `${t1.toFixed(1)} puis ${t2.toFixed(1)}`);
 
+  // clavier français : la touche « 1 » du haut envoie « & » sans Maj ; c'est sa position qui compte
+  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '&', code: 'Digit1', bubbles: true })));
+  check('touche 1 d\'un clavier français (« & ») : CAM 1 sélectionnée', await p.locator('.mon[data-cam="1"]').evaluate((e) => e.classList.contains('sel')));
+  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '3', code: 'Numpad3', bubbles: true })));
+  check('pavé numérique : CAM 3 sélectionnée', await p.locator('.mon[data-cam="3"]').evaluate((e) => e.classList.contains('sel')));
+
   // ----- remise à zéro en cours d'émission : confirmation -----
   await p.keyboard.press('Space'); await p.waitForTimeout(400);
   await p.click('#btnStop'); await p.waitForTimeout(300);
@@ -106,6 +112,8 @@ const check = (name, cond, detail = '') => { n++; if (!cond) failed++; console.l
 
   // ----- football -----
   await api('/api/show', { action: 'scenario', id: 'FOOT' }); await p.waitForTimeout(3500);
+  await p.selectOption('#scenario', 'FOOT'); await p.waitForTimeout(300);
+  check('après le choix d\'une émission, le clavier revient au déroulé', await p.evaluate(() => document.activeElement.id !== 'scenario'));
   check('football : 4e moniteur et lecteur média masqué', await p.locator('.mon[data-cam="4"]').isVisible() && !(await p.locator('#mediaPanel').isVisible()));
   check('football à l\'arrêt : décompte « Prêt — coup d\'envoi »', (await text('#cdLabel')).includes('coup d\'envoi'), await text('#cdLabel'));
 

@@ -70,10 +70,14 @@ func (a *App) buildReport(now time.Time) ([]byte, error) {
 		return append([]byte("\xef\xbb\xbf"), []byte(strings.Join(lines, "\r\n")+"\r\n")...)
 	}
 	sh := a.show.Snapshot()
+	pos, _ := sh["t"].(float64)
+	if e0, ok := sh["epoch0"].(int64); ok && sh["status"] == "playing" {
+		pos = float64(now.UnixMilli()-e0) / 1000 // en lecture, « t » est l'instant de la dernière pause
+	}
 	head := []string{
 		"RégieSim " + version + " — rapport du " + now.Format("02/01/2006 à 15:04:05"),
 		fmt.Sprintf("Système : %s/%s — dossier : %s", runtime.GOOS, runtime.GOARCH, a.dir),
-		fmt.Sprintf("Émission : %v (%v, à %.0f s)", sh["scenario"], sh["status"], sh["t"]),
+		fmt.Sprintf("Émission : %v (%v, à %.0f s)", sh["scenario"], sh["status"], pos),
 		"",
 		"Ce dossier contient : journal.txt (le « Journal » de l'interface), etat.json (réglages et état complet),",
 		"et les fichiers du dossier logs (performance.csv, agents.csv, dernier journal de CasparCG).",
@@ -117,7 +121,9 @@ func (a *App) serveReport(w http.ResponseWriter, r *http.Request) {
 	name := "RegieSim-rapport-" + now.Format("2006-01-02-1504") + ".zip"
 	// une copie dans logs\ : on la retrouve même si le navigateur range le téléchargement ailleurs
 	os.MkdirAll(a.path("logs"), 0o755)
-	os.WriteFile(a.path("logs", "dernier-rapport.zip"), b, 0o644)
+	if os.WriteFile(a.path("logs", "dernier-rapport.zip"), b, 0o644) == nil {
+		w.Header().Set("X-Rapport-Copie", "1") // l'interface n'annonce la copie que si elle existe
+	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Cache-Control", "no-store")

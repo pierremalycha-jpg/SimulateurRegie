@@ -68,6 +68,26 @@ ok('deux médias enchaînés : un seul « top » à la jonction', () => {
   assert.equal(at(plateauCues(s2, durs), 'top').filter((t) => near(t, 30)).length, 1);
 });
 
+ok('deux médias séparés de 3 s : le « top » de fin du premier n\'est pas recouvert par le décompte du second', () => {
+  const s4 = { duration: 100, items: [{ type: 'media', clip: 'A', start: 10, dur: 20 }, { type: 'media', clip: 'PUB', start: 33, dur: 20 }] };
+  const c4 = plateauCues(s4, durs), i = c4.findIndex((c) => c.id === 'top' && near(c.t, 30));
+  assert.ok(i >= 0, 'top de fin à 30'); assert.equal(c4[i + 1].id, 'n2'); assert.ok(near(c4[i + 1].t, 31));
+  assert.ok(!c4.some((c) => c.id !== 'top' && near(c.t, 30)), 'rien d\'autre à l\'instant du top');
+});
+
+ok('pause puis reprise : la dernière annonce n\'est pas redite ; reprise plus tôt (réplique rejouée) : elle l\'est', () => {
+  const said = []; const s = new Scripte((id) => said.push(id)); s.setCues(cues, sc.duration);
+  let now; for (now = 0; now < 2.1; now += 0.04) s.tick(now, true, false);   // « cinq, quatre, trois »
+  s.tick(now, false, false);                                                 // pause juste après « trois »
+  for (let t = now; t < 3.2; t += 0.04) s.tick(t, true, false);              // reprise au même endroit
+  assert.deepEqual(said, ['n5', 'n4', 'n3', 'n2']);
+  s.tick(3.2, false, false); for (let t = 1.9; t < 2.2; t += 0.04) s.tick(t, true, false); // reprise plus tôt
+  assert.deepEqual(said, ['n5', 'n4', 'n3', 'n2', 'n3']);
+  // remise à zéro puis nouveau lancement : le décompte repart bien de « cinq »
+  said.length = 0; s.tick(0, false, true); for (let t = 0.02; t < 1.2; t += 0.04) s.tick(t, true, false);
+  assert.deepEqual(said, ['n5', 'n4']);
+});
+
 ok('émission sans média, scénario vide', () => {
   assert.deepEqual(plateauCues({ duration: 30, items: [] }, durs), []);
   assert.deepEqual(plateauCues(null, durs), []);
