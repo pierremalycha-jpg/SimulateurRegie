@@ -1,0 +1,76 @@
+{
+  "id": "ETOILES",
+  "title": "Plein Cadre — « La tête dans les étoiles »",
+  "show": "PLEIN CADRE",
+  "people": {
+    "A": { "name": "Claire Morel", "role": "Présentatrice", "voice": "siwis" },
+    "B": { "name": "Marc Delmas", "role": "Invité — astronome amateur", "voice": "tom" }
+  },
+  "sequence": [
+    { "type": "wait", "dur": 5, "title": "Décompte antenne", "source": "—", "notes": "Silence plateau. Générique calé sur le média." },
+
+    { "type": "media", "clip": "GENERIQUE", "title": "Générique début", "notes": "TOP générique. Préparer la CAM 2 (Claire, face caméra)." },
+
+    { "type": "section", "title": "Ouverture", "source": "CAM 2 puis CAM 1", "notes": "Claire face caméra (CAM 2). Plan large (CAM 1) à la présentation de l'invité." },
+    { "type": "line", "who": "A", "look": "cam", "text": "Bonsoir à toutes et à tous, et bienvenue dans Plein Cadre, le magazine qui prend le temps de regarder le monde autrement." },
+    { "type": "line", "who": "A", "look": "cam", "text": "Ce soir, nous allons lever les yeux vers le ciel. Des étoiles filantes aux galaxies lointaines, la nuit n'a pas fini de nous faire rêver." },
+    { "type": "line", "who": "A", "look": "wide", "text": "Pour en parler, j'ai le plaisir de recevoir Marc Delmas, astronome amateur, et auteur du livre : La tête dans les étoiles. Bonsoir Marc." },
+    { "type": "line", "who": "B", "look": "other", "text": "Bonsoir Claire, merci de m'accueillir.", "gap": 0.25 },
+
+    { "type": "section", "title": "Interview — 1re partie", "source": "CAM 2 / CAM 3", "notes": "Champ / contre-champ. Penser aux plans d'écoute et au plan large pour respirer." },
+    { "type": "line", "who": "A", "look": "other", "text": "Marc, d'où vous vient cette passion pour le ciel ?" },
+    { "type": "line", "who": "B", "look": "other", "text": "De mon grand-père. Il avait une vieille lunette en laiton, rangée au grenier. Un soir d'été, il l'a pointée vers Saturne, et j'ai vu les anneaux. J'avais huit ans. Je ne m'en suis jamais remis." },
+    { "type": "line", "who": "A", "look": "other", "text": "Et aujourd'hui, est-ce qu'on peut encore observer les étoiles quand on habite en ville ?" },
+    { "type": "line", "who": "B", "look": "other", "text": "Oui, bien sûr, mais c'est de plus en plus difficile. La pollution lumineuse efface une grande partie du ciel. Dans une grande ville, on distingue à peine une cinquantaine d'étoiles. À la campagne, on en voit plus de trois mille." },
+    { "type": "line", "who": "A", "look": "other", "text": "Trois mille ! La différence est spectaculaire.", "gap": 0.2 },
+    { "type": "line", "who": "B", "look": "other", "text": "Elle l'est. Et il suffit parfois de rouler une demi-heure pour retrouver un vrai ciel noir.", "gap": 0.25 },
+
+    { "type": "section", "title": "Lancement reportage", "source": "CAM 2", "notes": "Claire face caméra (CAM 2). Reportage calé. TOP sur « Reportage. »" },
+    { "type": "line", "who": "A", "look": "cam", "text": "Justement, certains passionnés se mobilisent pour protéger la nuit. Nos équipes sont allées à leur rencontre, à l'observatoire du Pic des Aigles. Reportage." },
+
+    { "type": "media", "clip": "REPORTAGE", "title": "Reportage « Les veilleurs de la nuit »", "notes": "Fin sur la phrase « …qui rêvent encore en les regardant. » Retour plateau sur Claire et Marc." },
+
+    { "type": "section", "title": "Retour reportage — Interview 2e partie", "source": "CAM 1 puis CAM 2 / CAM 3", "notes": "Retour en plan large conseillé, puis champ / contre-champ." },
+    { "type": "line", "who": "A", "look": "other", "text": "Retour en plateau. Marc, ces images vous parlent, j'imagine ?" },
+    { "type": "line", "who": "B", "look": "other", "text": "Énormément. Ces bénévoles font un travail formidable. Grâce à eux, des centaines d'enfants découvrent le ciel chaque année." },
+    { "type": "line", "who": "A", "look": "other", "text": "Quel conseil donneriez-vous à quelqu'un qui voudrait débuter ?" },
+    { "type": "line", "who": "B", "look": "other", "text": "De commencer simplement. Pas besoin d'un télescope hors de prix. Une paire de jumelles, une carte du ciel, et un peu de patience. Le plus important, c'est de sortir, et de lever les yeux." },
+    { "type": "line", "who": "A", "look": "other", "text": "Et quel est le prochain rendez-vous à ne pas manquer ?" },
+    { "type": "line", "who": "B", "look": "other", "text": "Les Perséides, à la mi-août. C'est la plus belle pluie d'étoiles filantes de l'année. On peut en voir jusqu'à cent par heure." },
+
+    { "type": "section", "title": "Lancement pub", "source": "CAM 2", "notes": "Claire face caméra (CAM 2). Pub calée. TOP sur « …juste après la pause. »" },
+    { "type": "line", "who": "A", "look": "cam", "text": "On note la date. Restez avec nous, on se retrouve dans un instant, juste après la pause." },
+
+    { "type": "media", "clip": "PUB", "title": "Page de publicité", "notes": "Pendant la pub : préparer la CAM 2 pour le retour." },
+
+    { "type": "section", "title": "Retour pub — Conclusion", "source": "CAM 2 puis CAM 3 / CAM 1", "notes": "Claire face caméra pour le retour, puis dernier échange. Plan large pour les remerciements." },
+    { "type": "line", "who": "A", "look": "cam", "text": "De retour dans Plein Cadre, en compagnie de Marc Delmas." },
+    { "type": "line", "who": "A", "look": "other", "text": "Marc, un dernier mot. Votre livre, à qui s'adresse-t-il ?" },
+    { "type": "line", "who": "B", "look": "other", "text": "À tous les curieux. Aux parents, aux enfants, à ceux qui n'ont jamais osé regarder dans un télescope. J'ai voulu écrire un livre qu'on emporte dehors, pas un livre qu'on laisse sur une étagère." },
+    { "type": "line", "who": "A", "look": "other", "text": "La tête dans les étoiles, c'est en librairie depuis cette semaine. Merci beaucoup, Marc Delmas." },
+    { "type": "line", "who": "B", "look": "other", "text": "Merci à vous, Claire.", "gap": 0.2 },
+
+    { "type": "section", "title": "Désannonce", "source": "CAM 2", "notes": "Claire face caméra (CAM 2). Générique de fin calé. TOP sur « Très belle soirée à tous. »" },
+    { "type": "line", "who": "A", "look": "cam", "text": "C'est la fin de cette émission. Merci de nous avoir suivis. On se retrouve la semaine prochaine, même heure, pour un nouveau numéro de Plein Cadre. Très belle soirée à tous." },
+
+    { "type": "media", "clip": "GENERIQUE_FIN", "title": "Générique de fin", "notes": "Fin d'émission." }
+  ],
+  "clips": {
+    "REPORTAGE": {
+      "voices": [
+        { "id": "R1", "voice": "pierre", "text": "À mille huit cents mètres d'altitude, loin des lumières de la vallée, l'observatoire du Pic des Aigles ouvre sa coupole chaque soir de beau temps." },
+        { "id": "R2", "voice": "pierre", "text": "Ici, une vingtaine de bénévoles se relaient pour accueillir le public, et lui faire découvrir les merveilles du ciel." },
+        { "id": "ITW", "voice": "nadia", "text": "Quand un enfant voit les anneaux de Saturne pour la première fois, il y a toujours un grand silence. Et puis, un immense sourire. C'est pour ces moments-là qu'on fait tout ça." },
+        { "id": "R3", "voice": "pierre", "text": "Mais le ciel noir est menacé. Chaque année, l'éclairage des villes gagne du terrain. Alors l'association se bat pour que les communes voisines éteignent leurs lampadaires au cœur de la nuit." },
+        { "id": "R4", "voice": "pierre", "text": "Un combat pour les étoiles, et pour tous ceux qui rêvent encore en les regardant." }
+      ]
+    },
+    "PUB": {
+      "voices": [
+        { "id": "P1", "voice": "jessica", "text": "Thé Boréal. Cueilli à la main, infusé avec patience." },
+        { "id": "P2", "voice": "jessica", "text": "Une tasse, et le temps s'arrête." },
+        { "id": "P3", "voice": "jessica", "text": "Thé Boréal. Le goût du calme." }
+      ]
+    }
+  }
+}

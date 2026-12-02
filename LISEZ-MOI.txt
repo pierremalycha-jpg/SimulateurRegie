@@ -1,0 +1,251 @@
+RÉGIESIM 1.2 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+==========================================================================
+
+RégieSim fabrique une émission de plateau virtuelle (présentatrice + invité, voix de
+synthèse) et l'envoie vers votre mélangeur par les 4 sorties SDI de la carte
+Blackmagic DeckLink Duo 2, en 1080i50 :
+
+    Sortie 1  CAM 1  Plan large
+    Sortie 2  CAM 2  Champ        (la présentatrice, Claire)
+    Sortie 3  CAM 3  Contre-champ (l'invité, Marc)
+    Sortie 4  MÉDIA  Générique, reportage, pub, générique de fin
+
+Les élèves réalisent l'émission au mélangeur, conducteur en main, sans installer
+ni caméras ni lumière.
+
+
+1. CE QU'IL Y A DANS LE DOSSIER
+-------------------------------
+  RegieSim.exe     le simulateur (rien à installer, pas besoin d'Internet)
+  medias\          les voix de l'émission et les clips vidéo
+  casparcg\        dossier VIDE : c'est ici qu'il faut copier CasparCG (voir point 2)
+  LISEZ-MOI.txt    ce fichier
+
+  RégieSim crée lui-même, au premier lancement : config.json (réglages),
+  plateau.json (position des caméras) et logs\ (journaux).
+
+
+2. INSTALLATION SUR LE PC vMix (UNE SEULE FOIS)
+-----------------------------------------------
+  a) Copier tout le dossier « RegieSim » sur le PC (Bureau ou Documents), par clé USB.
+
+  b) Copier votre dossier CasparCG Server 2.5.1 (celui de l'autre PC de la régie,
+     le dossier qui contient « casparcg.exe ») DANS le dossier « RegieSim\casparcg ».
+     RégieSim s'en sert comme moteur pour sortir l'image sur la carte SDI.
+     Il le retrouve tout seul, même s'il est dans un sous-dossier.
+     Votre CasparCG habituel n'est pas modifié : RégieSim utilise son propre
+     fichier de configuration (regiesim.config).
+
+  c) Les pilotes Blackmagic « Desktop Video » doivent être installés
+     (c'est déjà le cas puisque vMix utilise la carte).
+
+  Sans CasparCG, RégieSim fonctionne quand même en « mode démonstration » :
+  tout s'affiche à l'écran (aperçus, conducteur, son), mais rien ne sort en SDI.
+  Pratique pour préparer un cours sur n'importe quel PC.
+
+
+3. CÂBLAGE
+----------
+  Connecteur SDI 1 de la carte  ->  entrée du mélangeur pour CAM 1 (large)
+  Connecteur SDI 2              ->  CAM 2 (champ)
+  Connecteur SDI 3              ->  CAM 3 (contre-champ)
+  Connecteur SDI 4              ->  MÉDIA
+
+  Format : 1080i50. Le son est embarqué dans le SDI : la voix du plateau sur les
+  3 caméras, le son des médias sur la sortie 4.
+  Si votre mélangeur exige des sources synchrones, activez ses synchroniseurs
+  d'entrée (la plupart des mélangeurs récents en ont), ou reliez la référence
+  de la régie à l'entrée REF de la carte.
+
+
+4. LANCEMENT
+------------
+  1) FERMER vMix. C'est indispensable : tant que vMix utilise la carte DeckLink,
+     aucun autre logiciel ne peut s'en servir.
+  2) Double-cliquer sur RegieSim.exe.
+       - Au tout premier lancement, Windows peut afficher « Windows a protégé votre
+         ordinateur » : cliquer « Informations complémentaires » puis « Exécuter quand même ».
+       - Si le pare-feu Windows pose une question pour CasparCG, vous pouvez
+         répondre « Annuler » : tout se passe à l'intérieur du PC.
+  3) Trois fenêtres s'ouvrent : une fenêtre noire RégieSim (à laisser ouverte),
+     la fenêtre de CasparCG (à laisser ouverte) et l'interface du simulateur.
+  4) En haut à droite de l'interface, les 4 sorties passent au vert et l'indication
+     « CasparCG prêt » apparaît. RégieSim ne modifie jamais la configuration de la
+     carte : il ouvre en sortie les 4 périphériques « DeckLink Duo (1) à (4) » tels
+     qu'ils sont réglés dans Desktop Video Setup (un connecteur chacun).
+
+  Pour arrêter : bouton « Quitter » de l'interface (les sorties SDI sont coupées
+  et CasparCG se ferme). Vous pouvez ensuite relancer vMix normalement.
+
+
+5. UTILISATION
+--------------
+  PLAN DU PLATEAU (comme un plan de feu)
+    - Glisser une caméra pour la déplacer ; glisser son point de visée (le rond)
+      pour la cadrer. Les 3 moniteurs du haut montrent le résultat en direct,
+      et les sorties SDI suivent immédiatement.
+    - À droite : focale (zoom), hauteur de la caméra, hauteur de visée, boutons
+      « Viser » et « Valeur » (large, taille, poitrine, gros plan).
+    - La ligne rouge est la ligne des 180° : un avertissement s'affiche si une
+      caméra la franchit.
+    - Les caméras sont visibles à l'image : si la CAM 2 est dans le champ de la
+      CAM 1, on la verra dans le plan large, comme sur un vrai plateau.
+    - Le placement est mémorisé d'une séance à l'autre.
+
+  CONTRÔLE DES LIAISONS
+    - « Mire de barres + 1 kHz » : pour vérifier les 4 entrées du mélangeur.
+    - « Identification des sources » : affiche à l'image le nom du flux et le
+      connecteur par lequel il est censé sortir (« CAM 2 — Champ · sortie SDI 2 »).
+    - « Test des sorties » : CasparCG envoie une couleur unie par sortie, sans
+      aucun calcul 3D : CAM 1 rouge, CAM 2 vert, CAM 3 bleu, MÉDIA jaune. Si les 4
+      couleurs arrivent bien séparées au mélangeur, la carte et le câblage sont
+      bons.
+
+  DÉROULÉ DE L'ÉMISSION
+    - « Lancer l'émission » (ou barre d'espace) : décompte de 5 secondes, puis
+      l'émission se déroule seule : générique, plateau, reportage, plateau, pub,
+      plateau, générique de fin (environ 4 minutes).
+    - Les médias partent automatiquement au bon moment sur la sortie 4, comme si
+      un opérateur les lançait au « top ». Entre deux médias, le suivant est
+      « calé » (première image en pause).
+    - Le panneau de droite affiche le conducteur, le texte dit en ce moment et le
+      compte à rebours avant le prochain média.
+    - « Pause » : la réplique en cours sera rejouée depuis son début à la reprise.
+    - Cliquer une ligne du conducteur pour reprendre à cet endroit.
+    - « Imprimer » : conducteur + texte complet, à distribuer aux élèves.
+    - Avant le lancement et pendant les médias, les personnages restent vivants
+      (ils patientent) : on peut répéter les cadres plateau « hors antenne ».
+
+  LECTEUR MÉDIA
+    - Chaque clip peut aussi être calé / lancé / arrêté à la main.
+
+  VOS PROPRES MÉDIAS
+    - Pour remplacer le générique, le reportage ou la pub, déposer vos fichiers
+      MP4 ou MOV dans « medias\CLIPS » en gardant les mêmes noms :
+      GENERIQUE, REPORTAGE, PUB, GENERIQUE_FIN. Le conducteur se recale tout seul
+      sur la durée de vos fichiers. Tout autre fichier déposé dans ce dossier
+      apparaît dans le lecteur média. Relancer RégieSim après avoir changé des fichiers.
+
+
+6. RÉGLAGES (bouton « Réglages »)
+---------------------------------
+  - Affectation des sorties : on choisit pour chaque flux le connecteur SDI de la
+    carte. Sur une Duo 2, les périphériques DeckLink 1, 2, 3, 4 sortent sur les
+    connecteurs SDI 1, 3, 2, 4 (c'est ce qu'affiche Desktop Video Setup) ; le
+    réglage d'origine est donc CAM 1 -> SDI 1, CAM 2 -> SDI 2, CAM 3 -> SDI 3,
+    MÉDIA -> SDI 4. Si un flux n'arrive pas sur le bon connecteur, activez
+    « Identification des sources » et corrigez ici.
+  - Format vidéo, son embarqué, son du plateau sur les 3 caméras ou sur la CAM 1
+    seulement, son sur la sortie audio de Windows (pour une console son).
+  - Qualité du rendu 3D. Depuis la version 1.2, le décor n'est plus recalculé à
+    chaque image : il est calculé une fois par caméra (et à chaque déplacement de
+    caméra), puis réutilisé comme une image qui garde sa profondeur. Seuls les
+    deux personnages sont calculés en continu, et seule la zone de l'écran où
+    ils se trouvent est redessinée. Le travail demandé au PC est divisé par
+    dix environ. Pendant qu'on déplace une caméra, son image est provisoirement
+    moins fine ; elle redevient nette dès qu'on la lâche.
+      . « Automatique » (conseillé) : 25 images par seconde parfaitement
+        régulières, comme une caméra 25p. Si le PC ne suit pas, le simulateur
+        allège tout seul (720p, puis 540p) ; s'il suit largement, il essaie une
+        fois, hors émission, d'ajouter le lissage des contours.
+      . « 50 images/s » : mouvement plus fin, pour un PC puissant. À essayer
+        seulement si la note de fluidité reste à 9 ou 10 en automatique.
+  - Note de fluidité (en haut de l'écran et dans le cadre « Fluidité des
+    sorties ») : de 0 à 10. Elle combine deux mesures : les images réellement
+    calculées pour chaque caméra, et la vitesse des 4 canaux de CasparCG (100 %
+    = temps réel). 9 ou 10 : fluide. 7 ou 8 : légers à-coups. En dessous : saccadé,
+    et le texte à côté de la note dit ce qui bloque. La note est aussi consignée
+    toutes les 10 secondes dans le fichier logs\performance.csv (il s'ouvre
+    dans un tableur) : c'est le fichier à m'envoyer si l'image saccade encore.
+  - Tampon de sortie SDI : nombre d'images gardées d'avance par la carte (6 par
+    défaut). L'augmenter (8, 10, 12) absorbe les à-coups, au prix d'un retard un
+    peu plus grand entre l'interface et le mélangeur ; le son reste synchrone.
+  - Moteur graphique de CasparCG : essayer « Direct3D 11 » si l'image reste
+    saccadée alors que la carte graphique est correcte.
+  - Avance du son : pour ajuster le synchronisme labial si besoin.
+  - Fenêtres d'aperçu CasparCG : pour tester sur un PC sans carte SDI.
+
+
+7. EN CAS DE PROBLÈME
+---------------------
+  Une ou plusieurs sorties restent rouges
+    - vMix est encore ouvert : le fermer, puis « Journal » -> « Relancer CasparCG ».
+    - Dans « Blackmagic Desktop Video Setup », chacun des 4 « DeckLink Duo » doit
+      avoir un seul connecteur : (1) = SDI 1, (2) = SDI 3, (3) = SDI 2, (4) = SDI 4.
+      Si ce n'est pas le cas alors que tout logiciel vidéo est fermé, redémarrer
+      le PC puis relancer RégieSim.
+    - Le survol d'une sortie rouge avec la souris, et le Journal, donnent la raison
+      du refus renvoyée par la carte.
+
+  La même image sort sur deux connecteurs
+    - La version 1.0 demandait à la carte de changer de mode au lancement ; la
+      version 1.1 ne touche plus du tout à la carte. Je ne peux pas affirmer que
+      c'était la cause : si cela se reproduit, faire le « Test des sorties »
+      (couleurs) et noter quelle couleur arrive sur chaque entrée du mélangeur.
+        . Deux entrées de la même couleur : la carte regroupe deux connecteurs
+          (ou un câble est doublé). RégieSim l'indique alors dans le bandeau rouge,
+          avec le réglage à corriger dans Desktop Video Setup. Attention : il faut
+          d'abord cliquer « Quitter », car Desktop Video Setup ne laisse pas
+          modifier une carte en cours d'utilisation.
+        . Quatre couleurs distinctes, mais deux caméras identiques une fois le
+          test coupé : le défaut vient du calcul des images, pas de la carte.
+      Dans les deux cas, une photo du Journal et ce relevé suffisent pour corriger.
+
+  Image saccadée au mélangeur
+    - Regarder la note de fluidité en haut de l'écran, après une minute de
+      fonctionnement, et le texte du cadre « Fluidité des sorties ».
+        . Note basse, « le calcul des images ne suit pas » : laisser la qualité
+          sur « Automatique » ; le simulateur allège par paliers en quelques
+          dizaines de secondes. Vérifier la carte graphique indiquée :
+          « SwiftShader » ou « Basic Render » = CasparCG n'utilise pas la carte
+          graphique (essayer « Moteur graphique : Direct3D 11 », mettre à jour le
+          pilote) ; « Intel » alors que le PC a une NVIDIA ou une AMD = dans
+          Paramètres Windows -> Système -> Affichage -> Graphiques, ajouter
+          casparcg.exe et choisir « Performances élevées ».
+        . Note basse, « un canal de CasparCG tourne à N % » : c'est CasparCG ou la
+          carte SDI qui ne suit pas, pas le calcul 3D. Fermer les autres logiciels,
+          augmenter le tampon de sortie (8, 10, 12), puis « Journal » ->
+          « Diagnostic CasparCG » et m'envoyer une photo de la fenêtre.
+        . Note à 9 ou 10 et image pourtant saccadée : essayer d'abord Réglages ->
+          Qualité -> « 50 images/s ». Si c'est mieux ainsi, me le signaler : cela
+          veut dire que CasparCG gère mal la cadence de 25 images/s sur ce PC.
+        . Note à 9 ou 10 et image toujours saccadée au mélangeur : le défaut est
+          après le PC (câble, synchroniseur d'entrée du mélangeur, format). Faire
+          le « Test des sorties » et vérifier que le mélangeur est bien en 1080i50.
+    - Dans tous les cas, le fichier logs\performance.csv contient toutes les
+      mesures de la séance : il suffit à poser le diagnostic.
+    - Vérifier l'affectation des sorties dans « Réglages ».
+
+  Message « CasparCG introuvable »
+    - Le dossier de CasparCG n'est pas dans « RegieSim\casparcg » : le copier,
+      ou indiquer son emplacement dans « Réglages », puis relancer.
+
+  Image noire avec le message « WebGL indisponible »
+    - Mettre à jour le pilote de la carte graphique ; essayer un autre « Moteur
+      graphique » dans les Réglages.
+
+  Dans tous les cas : le bouton « Journal » affiche ce qui s'est passé. Une photo
+  de cette fenêtre suffit pour un diagnostic.
+
+
+8. À SAVOIR
+-----------
+  - Mise à jour depuis la version 1.0 ou 1.1 : remplacer seulement RegieSim.exe
+    (et ce fichier). Vos réglages, votre plan de plateau et le dossier casparcg sont
+    conservés ; les réglages sont mis à niveau automatiquement.
+  - Cette version est vérifiée sur banc d'essai logiciel (déroulé, configuration
+    et commandes envoyées à CasparCG, rendu des caméras), mais je ne dispose pas
+    d'une DeckLink Duo 2 : l'allègement de la 1.2 est mesuré sur un banc sans
+    carte graphique (le pire cas), pas sur votre PC. Il reste à confirmer en régie.
+  - Les personnages sont stylisés (3D « low-poly ») : l'objectif est de travailler
+    le rythme, les valeurs de plan, les raccords et les tops, pas le réalisme.
+  - Une émission est fournie (« Plein Cadre — La tête dans les étoiles »).
+    D'autres scénarios peuvent être ajoutés dans le dossier « medias ».
+
+
+9. CRÉDITS
+----------
+  Voix de synthèse : Piper, voix françaises « siwis » (CC BY 4.0), « tom » (jeu de
+  données sous AGPL v3), « upmc » (CC BY-SA 4.0) et « mls » (CC BY 4.0). Émission, personnages, musiques et clips entièrement fictifs,
+  créés pour le simulateur. Sortie vidéo : CasparCG Server (GPL v3, casparcg.com),
+  à copier depuis votre installation. Rendu 3D : three.js (licence MIT).

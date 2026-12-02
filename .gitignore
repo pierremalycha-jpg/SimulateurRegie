@@ -1,0 +1,14 @@
+# dépendances et outils retéléchargeables
+node_modules/
+content/.venv/
+# modèles de voix Piper (340 Mo) : à retélécharger, voir LISEZ-MOI-SOURCES.md
+content/voices/*.onnx
+# fichiers produits par la construction
+web/dist/
+build/RegieSim.exe
+build/regiesim-linux
+build/bench.json
+build/medias/SYSTEM/
+build/casparcg/
+dist/
+content/work/render.log

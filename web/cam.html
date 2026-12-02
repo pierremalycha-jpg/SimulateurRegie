@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>RégieSim — caméra</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
+#c,.view{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ident{display:none;position:absolute;left:4%;bottom:7%;padding:.25em .7em;background:rgba(0,0,0,.72);color:#fff;font:700 3.4vw "Segoe UI",Arial,sans-serif;border-left:.25em solid #ffd400}
+#bars{display:none;position:absolute;inset:0;background:linear-gradient(90deg,#bfbfbf 0 14.2857%,#bfbf00 0 28.5714%,#00bfbf 0 42.857%,#00bf00 0 57.1428%,#bf00bf 0 71.4285%,#bf0000 0 85.7142%,#0000bf 0)}
+#msg{display:none;position:absolute;inset:0;align-items:center;justify-content:center;color:#fff;background:#400;font:600 3vw "Segoe UI",Arial,sans-serif;text-align:center}
+</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas><div id="bars"></div><div id="ident"></div><div id="msg"></div>
+<script src="dist/cam.js"></script></body></html>

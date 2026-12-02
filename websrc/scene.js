@@ -1,0 +1,655 @@
+// Moteur 3D du plateau : décor, personnages animés, caméras virtuelles.
+//
+// Pour tourner sur des PC modestes, le rendu est découpé en deux :
+//  - le DÉCOR (plateau, table, fauteuils, autres caméras) ne bouge pas : il est calculé une seule fois par
+//    caméra, avec toute la qualité voulue (ombres, reflets, anticrénelage), et gardé sous forme d'une image
+//    accompagnée de sa profondeur. Il n'est recalculé que si l'on déplace une caméra.
+//  - les PERSONNAGES sont les seuls objets calculés à chaque image : une trentaine de pièces à l'éclairage
+//    simple, dessinées par-dessus l'image du décor en tenant compte de la profondeur (les mains passent bien
+//    devant ou derrière la table).
+// Toutes les animations dépendent du temps de l'émission (t) et de l'horloge du PC,
+// de sorte que les 3 pages caméra affichent exactement la même scène au même instant.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MeshGouraudMaterial } from 'three/examples/jsm/materials/MeshGouraudMaterial.js';
+
+export const SENSOR_H = 5.39; // capteur 2/3" (mm) : hauteur utile en 16/9
+export const SENSOR_W = 9.59;
+export const FOCAL_MIN = 8, FOCAL_MAX = 160;
+
+// Géométrie du plateau (mètres). x : gauche/droite vu des caméras, z : vers les caméras.
+export const STAGE = {
+  halfW: 6.5, front: 8.0, back: -4.2,
+  riserR: 3.3,
+  desk: { w: 3.1, d: 0.8, z: 0.5, h: 0.74 },
+  people: {
+    A: { x: -0.82, z: -0.05, yaw: THREE.MathUtils.degToRad(28) },
+    B: { x: 0.82, z: -0.05, yaw: THREE.MathUtils.degToRad(-28) },
+  },
+  headH: 1.30,
+};
+
+export const DEFAULT_LAYOUT = {
+  cameras: [
+    { id: 1, name: 'CAM 1', role: 'Large', x: 0, z: 6.4, h: 1.45, tx: 0, tz: 0, th: 1.12, focal: 12 },
+    { id: 2, name: 'CAM 2', role: 'Champ', x: 2.6, z: 5.0, h: 1.35, tx: -0.82, tz: -0.05, th: 1.2, focal: 52 },
+    { id: 3, name: 'CAM 3', role: 'Contre-champ', x: -2.6, z: 5.0, h: 1.35, tx: 0.82, tz: -0.05, th: 1.2, focal: 52 },
+  ],
+};
+
+export function fovFromFocal(f) { return THREE.MathUtils.radToDeg(2 * Math.atan(SENSOR_H / 2 / f)); }
+export function hfovFromFocal(f) { return 2 * Math.atan(SENSOR_W / 2 / f); }
+
+// ---------- petits outils ----------
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function noise(t, seed) { // bruit lisse 1D dans [-1, 1]
+  const i = Math.floor(t), f = t - i, u = f * f * (3 - 2 * f);
+  return (hash(i + seed * 57.3) * (1 - u) + hash(i + 1 + seed * 57.3) * u) * 2 - 1;
+}
+const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
+const UP = new THREE.Vector3(0, 1, 0);
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
+
+function std(color, o = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.0, ...o }); }
+function mesh(geo, mat, parent, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  if (parent) parent.add(m); return m;
+}
+// place un segment (capsule d'axe Y, longueur 1) entre deux points
+function stretch(obj, a, b) {
+  _v.subVectors(b, a); const len = _v.length();
+  obj.position.copy(a).addScaledVector(_v, 0.5);
+  obj.quaternion.setFromUnitVectors(UP, _v.normalize());
+  obj.scale.set(1, len, 1);
+}
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// ---------- lot de pièces rigides ----------
+// Fusionne plusieurs pièces en un seul maillage coloré par sommet : une seule commande de dessin.
+const _m4 = new THREE.Matrix4(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _qq = new THREE.Quaternion();
+class Batch {
+  constructor() { this.geos = []; }
+  // o : { rx, ry, rz, sx, sy, sz }
+  add(geo, color, x = 0, y = 0, z = 0, o = {}) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    g.deleteAttribute('uv');
+    _e.set(o.rx || 0, o.ry || 0, o.rz || 0); _qq.setFromEuler(_e);
+    g.applyMatrix4(_m4.compose(_p.set(x, y, z), _qq, _s.set(o.sx || 1, o.sy || 1, o.sz || 1)));
+    const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    this.geos.push(g); return this;
+  }
+  build(material, parent) {
+    const m = new THREE.Mesh(mergeGeometries(this.geos), material);
+    for (const g of this.geos) g.dispose();
+    if (parent) parent.add(m); return m;
+  }
+}
+// Éclairage calculé aux sommets (Gouraud) puis interpolé : presque rien à calculer par pixel, même en gros plan.
+const LAM = new MeshGouraudMaterial({ vertexColors: true });
+const lam = (color) => new MeshGouraudMaterial({ color });
+function dyn(geo, mat, parent, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
+
+// Plastron en V de la chemise, plaqué sur la surface bombée du buste (2 mm au-dessus, pour ne pas la traverser).
+function collarV() {
+  const surf = (x, y) => { // profondeur de la surface du buste en (x, y), repère du buste
+    const dy = Math.max(0, y - 0.435), r2 = 0.165 * 0.165 - dy * dy - (x / 1.18) * (x / 1.18);
+    return 0.74 * Math.sqrt(Math.max(0, r2)) + 0.002;
+  };
+  const top = 0.585, tip = 0.455, half = 0.05, rows = 7, cols = 4, pos = [];
+  const pt = (r, c) => { const y = top + (tip - top) * r / rows, w = half * (1 - r / rows), x = -w + 2 * w * c / cols; return [x, y, surf(x, y)]; };
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const a = pt(r, c), b = pt(r, c + 1), d = pt(r + 1, c), e = pt(r + 1, c + 1);
+    pos.push(...a, ...d, ...b, ...b, ...d, ...e);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+// ---------- personnage ----------
+// fixe : fauteuil et jambes (ajoutés au décor) · root : buste, bras et tête (animés)
+class Person {
+  constructor(key, def, look) {
+    this.key = key; this.def = def; this.seed = key === 'A' ? 1 : 2;
+    const g = this.root = new THREE.Group(), f = this.fixed = new THREE.Group();
+    for (const o of [g, f]) { o.position.set(def.x, 0, def.z); o.rotation.y = def.yaw; }
+    const dark = std(0x16181d, { roughness: 0.5 }), chrome = std(0x8a8f99, { metalness: 0.8, roughness: 0.3 });
+
+    // fauteuil et jambes : immobiles, ils font partie du décor précalculé
+    mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.07, 24), dark, f, 0, 0.47, -0.02);
+    mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.44, 12), chrome, f, 0, 0.23, -0.02);
+    mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 24), chrome, f, 0, 0.02, -0.02);
+    mesh(new THREE.BoxGeometry(0.42, 0.5, 0.06), dark, f, 0, 0.82, -0.26).rotation.x = -0.12;
+    const trouser = std(look.trouser, { roughness: 0.85 });
+    for (const s of [-1, 1]) {
+      mesh(new THREE.CapsuleGeometry(0.075, 0.34, 4, 10), trouser, f, s * 0.1, 0.55, 0.2).rotation.x = Math.PI / 2;
+      mesh(new THREE.CapsuleGeometry(0.06, 0.36, 4, 10), trouser, f, s * 0.1, 0.27, 0.42);
+      mesh(new THREE.BoxGeometry(0.09, 0.06, 0.24), dark, f, s * 0.1, 0.03, 0.48);
+    }
+    // Silhouette invisible au repos : elle ne sert qu'à projeter l'ombre du personnage dans le décor précalculé.
+    const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const sh = this.shadow = new THREE.Group(); f.add(sh);
+    const caster = (geo, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, ghost); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; sh.add(m); };
+    caster(new THREE.CapsuleGeometry(0.165, 0.27, 4, 12), 0, 0.82, 0, 1.18, 1, 0.74);
+    caster(new THREE.SphereGeometry(0.11, 14, 10), 0, 1.3, 0.01, 0.95, 1.12, 1);
+    for (const s of [-1, 1]) caster(new THREE.BoxGeometry(0.09, 0.09, 0.42), s * 0.17, 0.86, 0.2);
+
+    // buste : une seule pièce
+    const torso = this.torso = new THREE.Group(); torso.position.set(0, 0.52, 0); g.add(torso);
+    const tb = new Batch();
+    tb.add(new THREE.CapsuleGeometry(0.165, 0.27, 6, 20), look.jacket, 0, 0.3, 0, { sx: 1.18, sz: 0.74 });
+    tb.add(new THREE.CylinderGeometry(0.058, 0.082, 0.06, 20), look.shirt, 0, 0.6, 0.004);
+    tb.add(collarV(), look.shirt);
+    for (const s of [-1, 1]) tb.add(new THREE.SphereGeometry(0.064, 16, 12), look.jacket, s * 0.185, 0.5, 0, { sx: 1.15, sy: 0.9 });
+    tb.add(new THREE.CylinderGeometry(0.043, 0.05, 0.1, 14), look.skin, 0, 0.635, 0.005);
+    tb.add(new THREE.BoxGeometry(0.015, 0.022, 0.015), 0x16181d, 0.06, 0.4, 0.125); // micro-cravate
+    this.chest = tb.build(LAM, torso);
+
+    // bras (cinématique inverse à deux segments) : seules pièces vraiment articulées
+    const jacket = lam(look.jacket), skin = lam(look.skin);
+    const gUp = new THREE.CylinderGeometry(0.052, 0.046, 1, 12), gFo = new THREE.CylinderGeometry(0.046, 0.036, 1, 12);
+    const gHand = new THREE.SphereGeometry(0.047, 14, 10), gElbow = new THREE.SphereGeometry(0.048, 12, 10);
+    this.arms = [-1, 1].map((s) => {
+      const up = dyn(gUp, jacket, torso), fo = dyn(gFo, jacket, torso), hand = dyn(gHand, skin, torso), elbow = dyn(gElbow, jacket, torso);
+      hand.scale.set(0.9, 0.7, 1.15);
+      return { s, up, fo, hand, elbow, shoulder: new THREE.Vector3(s * 0.205, 0.495, 0), cur: new THREE.Vector3(s * 0.15, 0.27, 0.36),
+        pole: new THREE.Vector3(s * 0.7, -1, -0.25).normalize(), dir: new THREE.Vector3(), perp: new THREE.Vector3(), elb: new THREE.Vector3() };
+    });
+
+    // tête : une pièce fixe (crâne, cheveux, oreilles, nez, blanc des yeux, sourcils, lunettes…)
+    const head = this.head = new THREE.Group(); head.position.set(0, 0.665, 0.01); torso.add(head);
+    const hb = new Batch();
+    hb.add(new THREE.SphereGeometry(0.105, 28, 22), look.skin, 0, 0.105, 0, { sx: 0.93, sy: 1.1 });
+    for (const s of [-1, 1]) hb.add(new THREE.SphereGeometry(0.022, 10, 8), look.skin, s * 0.097, 0.1, -0.005, { sx: 0.5, sz: 0.8 });
+    hb.add(new THREE.SphereGeometry(0.014, 10, 8), look.skin, 0, 0.09, 0.104, { sy: 1.2, sz: 1.1 });
+    for (const s of [-1, 1]) {
+      hb.add(new THREE.SphereGeometry(0.019, 14, 10), 0xf4f4f0, s * 0.037, 0.125, 0.087);
+      hb.add(new THREE.BoxGeometry(0.034, 0.007, 0.008), look.hair, s * 0.037, 0.153, 0.094, { rz: -s * 0.1 });
+    }
+    if (look.style === 'bob') {
+      hb.add(new THREE.SphereGeometry(0.113, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.5), look.hair, 0, 0.112, -0.008, { rx: -0.52, sx: 0.97, sy: 1.08, sz: 1.03 });
+      for (const s of [-1, 1]) hb.add(new THREE.CapsuleGeometry(0.03, 0.12, 4, 10), look.hair, s * 0.093, 0.06, -0.03, { sx: 0.6, sz: 1.6 });
+      hb.add(new THREE.SphereGeometry(0.1, 20, 14), look.hair, 0, 0.065, -0.05, { sx: 0.98, sy: 1.1, sz: 0.7 });
+      hb.add(new THREE.SphereGeometry(0.1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.22), look.hair, 0.012, 0.118, 0.016, { rx: 0.62, rz: -0.25, sy: 1.02, sz: 1.02 });
+    } else {
+      hb.add(new THREE.SphereGeometry(0.11, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.46), look.hair, 0, 0.116, -0.01, { rx: -0.5, sx: 0.955, sy: 1.06, sz: 1.03 });
+      hb.add(new THREE.SphereGeometry(0.096, 20, 14), look.hair, 0, 0.1, -0.03, { sx: 0.95, sy: 0.95, sz: 0.75 });
+      if (look.beard) hb.add(new THREE.SphereGeometry(0.1, 24, 14, 0, Math.PI * 2, Math.PI * 0.68, Math.PI * 0.32), look.hair, 0, 0.1, 0.006, { sx: 0.95, sy: 1.1, sz: 1.02 });
+      if (look.glasses) {
+        for (const s of [-1, 1]) {
+          hb.add(new THREE.TorusGeometry(0.024, 0.0032, 8, 22), 0x1b1b1f, s * 0.037, 0.125, 0.104);
+          hb.add(new THREE.CylinderGeometry(0.0025, 0.0025, 0.1, 6), 0x1b1b1f, s * 0.08, 0.127, 0.055, { rx: Math.PI / 2 });
+        }
+        hb.add(new THREE.CylinderGeometry(0.0028, 0.0028, 0.026, 6), 0x1b1b1f, 0, 0.128, 0.106, { rz: Math.PI / 2 });
+      }
+    }
+    hb.build(LAM, head);
+    // pièces mobiles du visage : les deux pupilles (1 pièce), les deux paupières (1 pièce), la bouche, les lèvres
+    const pb = new Batch(), lb = new Batch();
+    for (const s of [-1, 1]) {
+      pb.add(new THREE.SphereGeometry(0.0105, 10, 8), 0x1a1210, s * 0.037, 0, 0);
+      lb.add(new THREE.SphereGeometry(0.0205, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), look.skin, s * 0.037, 0, 0);
+    }
+    this.pupils = pb.build(LAM, head); this.lids = lb.build(LAM, head);
+    this.lids.position.set(0, 0.125, 0.087); this.lids.rotation.x = -2.02;
+    this.mouth = dyn(new THREE.SphereGeometry(0.024, 16, 10), lam(0x4a1418), head, 0, 0.052, 0.088); this.mouth.scale.set(1, 0.14, 0.5);
+    this.lip = dyn(new THREE.TorusGeometry(0.022, 0.0045, 6, 20), lam(look.lips), head, 0, 0.052, 0.096); this.lip.scale.set(1, 0.3, 0.6);
+
+    this.state = { yaw: 0, pitch: 0, mouth: 0, energy: 0, init: false };
+    this.headWorld = new THREE.Vector3(def.x, STAGE.headH, def.z);
+  }
+
+  // target : point regardé (repère monde) ; speak : 0..1 ; speaking : la personne a la parole
+  animate(dt, wall, target, speak, speaking, gestures) {
+    const st = this.state, sd = this.seed;
+    _v.copy(target).sub(this.headWorld);
+    const worldYaw = Math.atan2(_v.x, _v.z);
+    let yaw = worldYaw - this.def.yaw; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    const pitch = -Math.atan2(_v.y, Math.hypot(_v.x, _v.z));
+    const tyaw = THREE.MathUtils.clamp(yaw, -1.25, 1.25), tpitch = THREE.MathUtils.clamp(pitch, -0.5, 0.6);
+    if (!st.init) { st.yaw = tyaw; st.pitch = tpitch; st.init = true; }
+    st.yaw = damp(st.yaw, tyaw, 5.5, dt); st.pitch = damp(st.pitch, tpitch, 5.5, dt);
+    st.mouth = damp(st.mouth, speak, speak > st.mouth ? 38 : 20, dt);
+    st.energy = damp(st.energy, speaking ? 0.35 + speak * 0.65 : 0, speaking ? 3 : 2, dt);
+
+    const breath = Math.sin(wall * 1.55 + sd * 2.1);
+    this.chest.scale.set(1 + breath * 0.005, 1 + breath * 0.004, 1 + breath * 0.016);
+    // buste : accompagne légèrement le regard, se penche un peu en parlant
+    this.torso.rotation.y = st.yaw * 0.16 + noise(wall * 0.23, sd) * 0.03;
+    this.torso.rotation.x = 0.03 + st.energy * 0.035 + noise(wall * 0.31, sd + 9) * 0.012;
+    this.torso.rotation.z = noise(wall * 0.19, sd + 4) * 0.018;
+    // tête
+    const emph = st.energy * (Math.sin(wall * 7.3 + sd) * 0.02 + noise(wall * 2.3, sd + 2) * 0.05);
+    const nodGate = Math.max(0, noise(wall * 0.33, sd + 20) - 0.45) * 1.8; // hochements d'écoute
+    const nod = speaking ? 0 : nodGate * Math.sin(wall * 9.5) * 0.07;
+    this.head.rotation.set(
+      st.pitch * 0.72 + emph + nod + noise(wall * 0.41, sd + 5) * 0.02 - 0.02,
+      st.yaw * 0.62 + noise(wall * 0.37, sd + 6) * 0.03 + st.energy * noise(wall * 1.3, sd + 7) * 0.06,
+      noise(wall * 0.29, sd + 8) * 0.03 + st.energy * noise(wall * 1.1, sd + 3) * 0.04, 'YXZ');
+    // yeux : complètent la rotation de la tête, clignements
+    const ex = THREE.MathUtils.clamp(st.yaw * 0.22, -0.45, 0.45), ey = THREE.MathUtils.clamp(st.pitch * 0.25, -0.3, 0.3);
+    const win = 3.4, k = Math.floor(wall / win + sd * 0.37), bt = (wall + sd * 0.37 * win) - k * win - (0.4 + hash(k + sd * 13) * (win - 0.8));
+    const blink = bt > 0 && bt < 0.13 ? Math.sin((bt / 0.13) * Math.PI) : 0;
+    this.pupils.position.set(Math.sin(ex) * 0.0115, 0.125 - Math.sin(ey) * 0.0115, 0.087 + 0.0115);
+    this.lids.rotation.x = -2.02 + blink * 1.87;
+    // bouche
+    const m = st.mouth, mw = noise(wall * 6, sd + 11) * 0.1 * m;
+    this.mouth.scale.set(1.0 - m * 0.06 + mw, 0.12 + m * 0.46, 0.5);
+    this.lip.scale.set(1.03 - m * 0.05 + mw, 0.26 + m * 0.44, 0.6);
+    this.mouth.position.y = this.lip.position.y = 0.052 - m * 0.006;
+    // mains : posées sur la table, gestes quand la personne parle
+    const deskY = STAGE.desk.h + 0.045 - 0.52;
+    for (const a of this.arms) {
+      const s = a.s, g = st.energy * gestures;
+      const tx = s * 0.13 + g * (noise(wall * 1.25, sd + 30 + s) * 0.09 + s * 0.05);
+      const lift = g * Math.max(0, 0.35 + noise(wall * 0.95, sd + 40 + s)) * 0.17;
+      const tz = 0.37 + g * noise(wall * 1.05, sd + 50 + s) * 0.06;
+      a.cur.x = damp(a.cur.x, tx, 7, dt); a.cur.y = damp(a.cur.y, deskY + lift, 7, dt); a.cur.z = damp(a.cur.z, tz, 7, dt);
+      this.solveArm(a);
+    }
+  }
+
+  solveArm(a) { // aucune allocation mémoire ici : cette fonction tourne 200 fois par seconde
+    const L1 = 0.27, L2 = 0.27, S = a.shoulder, H = a.cur, dir = a.dir, perp = a.perp, elb = a.elb;
+    dir.subVectors(H, S); let dist = dir.length(); const maxd = L1 + L2 - 0.005;
+    dir.normalize();
+    if (dist > maxd) { H.copy(S).addScaledVector(dir, maxd); dist = maxd; }
+    const a1 = Math.acos(THREE.MathUtils.clamp((L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist), -1, 1));
+    perp.copy(a.pole).addScaledVector(dir, -a.pole.dot(dir)).normalize(); // le coude part vers le bas et l'extérieur
+    elb.copy(S).addScaledVector(dir, Math.cos(a1) * L1).addScaledVector(perp, Math.sin(a1) * L1);
+    stretch(a.up, S, elb); stretch(a.fo, elb, H);
+    a.elbow.position.copy(elb); a.hand.position.copy(H);
+    a.hand.quaternion.copy(a.fo.quaternion);
+  }
+}
+
+// ---------- décor ----------
+function buildSet(scene, showName) {
+  const g = new THREE.Group(); scene.add(g);
+  // sol
+  const floor = mesh(new THREE.PlaneGeometry(40, 40), std(0x12141b, { roughness: 0.32, metalness: 0.2 }), g); floor.rotation.x = -Math.PI / 2; floor.castShadow = false;
+  // praticable rond
+  const R = STAGE.riserR;
+  mesh(new THREE.CylinderGeometry(R, R, 0.14, 72), std(0x23262f, { roughness: 0.38, metalness: 0.25 }), g, 0, 0.07, 0).castShadow = false;
+  const ring = mesh(new THREE.TorusGeometry(R + 0.01, 0.025, 8, 96), new THREE.MeshBasicMaterial({ color: 0x4fd6ff }), g, 0, 0.1, 0); ring.rotation.x = Math.PI / 2; ring.castShadow = false;
+  const inner = mesh(new THREE.RingGeometry(R - 0.5, R - 0.44, 96), new THREE.MeshBasicMaterial({ color: 0x8a5cff }), g, 0, 0.142, 0); inner.rotation.x = -Math.PI / 2; inner.castShadow = false;
+
+  // mur de fond courbe avec dégradé lumineux
+  const wallTex = canvasTex(2048, 512, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#03040a'); gr.addColorStop(0.5, '#0a1026'); gr.addColorStop(1, '#16224e');
+    c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 13; i++) { // faisceaux de couleur montant du sol
+      const x = (i + 0.5) / 13 * w, col = i % 2 ? '170,95,255' : '55,165,255';
+      c.save(); c.translate(x, h); c.scale(0.3, 1);
+      const rg = c.createRadialGradient(0, 0, 4, 0, 0, h * 0.92); rg.addColorStop(0, `rgba(${col},0.95)`); rg.addColorStop(0.45, `rgba(${col},0.4)`); rg.addColorStop(1, `rgba(${col},0)`);
+      c.fillStyle = rg; c.fillRect(-w, -h, 2 * w, h); c.restore();
+    }
+    c.fillStyle = 'rgba(0,0,0,0.35)'; for (let x = 0; x < w; x += 79) c.fillRect(x, 0, 5, h);
+  });
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 5, 72, 1, true, Math.PI * 0.5 + 0.35, Math.PI - 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x0a0c14, emissive: 0xffffff, emissiveMap: wallTex, emissiveIntensity: 0.85, roughness: 0.9, side: THREE.BackSide }));
+  wall.position.set(0, 2.5, 2.2); wall.receiveShadow = true; g.add(wall);
+
+  // colonnes lumineuses
+  const stripA = new THREE.MeshBasicMaterial({ color: 0x66d9ff }), stripB = new THREE.MeshBasicMaterial({ color: 0xb48cff });
+  [-4.6, -3.3, 3.3, 4.6].forEach((x, i) => {
+    const z = -3.1 + Math.abs(x) * 0.28;
+    mesh(new THREE.BoxGeometry(0.34, 3.6, 0.2), std(0x191c26, { roughness: 0.5, metalness: 0.4 }), g, x, 1.8, z);
+    mesh(new THREE.BoxGeometry(0.07, 3.3, 0.02), i % 2 ? stripA : stripB, g, x, 1.85, z + 0.111).castShadow = false;
+  });
+
+  // grand écran central
+  const screenTex = canvasTex(1536, 864, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#0b1030'); gr.addColorStop(0.5, '#27207a'); gr.addColorStop(1, '#0a2a5c');
+    c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { const x = hash(i) * w, y = hash(i + 500) * h, r = hash(i + 900) * 1.9 + 0.3; c.fillStyle = `rgba(255,255,255,${0.25 + hash(i + 77) * 0.6})`; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+    c.strokeStyle = 'rgba(120,210,255,0.9)'; c.lineWidth = 10; c.strokeRect(w * 0.2, h * 0.27, w * 0.6, h * 0.46);
+    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '800 150px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillText(showName, w / 2, h * 0.47);
+    c.font = '500 46px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillStyle = 'rgba(190,225,255,0.95)'; c.fillText('LE MAGAZINE DES DÉCOUVERTES', w / 2, h * 0.64);
+  });
+  mesh(new THREE.BoxGeometry(4.3, 2.5, 0.12), std(0x0c0d12, { roughness: 0.4, metalness: 0.5 }), g, 0, 2.05, -2.85);
+  const scr = mesh(new THREE.PlaneGeometry(4.1, 2.3), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false, color: 0xb8b8b8 }), g, 0, 2.05, -2.785); scr.castShadow = false;
+  mesh(new THREE.BoxGeometry(0.5, 0.8, 0.3), std(0x15171d, { metalness: 0.4, roughness: 0.5 }), g, 0, 0.4, -2.85);
+
+  // table
+  const D = STAGE.desk;
+  const zc = D.z;
+  mesh(new THREE.BoxGeometry(D.w, 0.05, D.d), std(0xe9e6df, { roughness: 0.35 }), g, 0, D.h, zc);
+  mesh(new THREE.BoxGeometry(D.w - 0.2, D.h - 0.14, 0.06), std(0x1b2440, { roughness: 0.45, metalness: 0.3 }), g, 0, (D.h + 0.14) / 2 - 0.02, zc + D.d / 2 - 0.1);
+  mesh(new THREE.BoxGeometry(D.w - 0.5, 0.045, 0.012), new THREE.MeshBasicMaterial({ color: 0x66d9ff }), g, 0, 0.5, zc + D.d / 2 - 0.066).castShadow = false;
+  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.06, D.h - 0.14, D.d - 0.25), std(0x1b2440, { roughness: 0.45, metalness: 0.3 }), g, s * (D.w / 2 - 0.13), (D.h + 0.14) / 2 - 0.02, zc);
+  // accessoires
+  const mugM = std(0xf2f2f2, { roughness: 0.3 });
+  for (const s of [-1, 1]) {
+    mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.09, 16), mugM, g, s * 1.25, D.h + 0.07, zc + 0.05);
+    const cards = mesh(new THREE.BoxGeometry(0.2, 0.012, 0.14), std(0xfafafa, { roughness: 0.8 }), g, s * 0.6, D.h + 0.032, zc + 0.1); cards.rotation.y = -s * 0.5;
+  }
+  const book = mesh(new THREE.BoxGeometry(0.16, 0.03, 0.22), std(0x1f3b8a, { roughness: 0.6 }), g, 0.12, D.h + 0.04, zc + 0.08); book.rotation.y = 0.3;
+
+  // plantes
+  for (const s of [-1, 1]) {
+    const p = new THREE.Group(); p.position.set(s * 3.7, 0, -2.3); p.scale.setScalar(0.9); g.add(p);
+    mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.4, 16), std(0xd9d4cc, { roughness: 0.6 }), p, 0, 0.2, 0);
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.1 + hash(i + s) * 0.16;
+      const leaf = mesh(new THREE.IcosahedronGeometry(0.17 + hash(i * 3 + s) * 0.1, 0), std(i % 2 ? 0x2f7d4f : 0x3c9a5f, { roughness: 0.8, flatShading: true }), p, Math.cos(a) * r, 0.55 + i * 0.075, Math.sin(a) * r); leaf.scale.y = 1.5; }
+  }
+
+  // gril et projecteurs
+  const metal = std(0x2a2d35, { metalness: 0.7, roughness: 0.4 });
+  for (const z of [-1.5, 2.2]) mesh(new THREE.BoxGeometry(11, 0.09, 0.09), metal, g, 0, 4.6, z).castShadow = false;
+  for (const x of [-4, 0, 4]) mesh(new THREE.BoxGeometry(0.09, 0.09, 5), metal, g, x, 4.6, 0.35).castShadow = false;
+  [[-3, 2.2], [-1, 2.2], [1, 2.2], [3, 2.2], [-2.5, -1.5], [2.5, -1.5], [0, -1.5]].forEach(([x, z], i) => {
+    const b = mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.3, 14), metal, g, x, 4.33, z); b.rotation.x = z > 0 ? -0.7 : 0.7; b.castShadow = false;
+    const l = mesh(new THREE.CircleGeometry(0.1, 14), new THREE.MeshBasicMaterial({ color: i > 3 ? 0x9fb8ff : 0xfff1d6 }), g, x, 4.22, z + (z > 0 ? -0.1 : 0.1)); l.rotation.x = z > 0 ? Math.PI / 2 + 0.87 : Math.PI / 2 - 0.87; l.castShadow = false;
+  });
+  return g;
+}
+
+function buildCameraModel(id) {
+  const g = new THREE.Group();
+  const body = std(0x22252c, { roughness: 0.45, metalness: 0.4 }), grey = std(0x6d727c, { roughness: 0.4, metalness: 0.7 });
+  const base = new THREE.Group(); g.add(base);
+  mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.1, 20), body, base, 0, 0.05, 0);
+  const col = mesh(new THREE.CylinderGeometry(0.06, 0.09, 1, 12), grey, base, 0, 0.5, 0);
+  const headG = new THREE.Group(); g.add(headG);
+  mesh(new THREE.BoxGeometry(0.22, 0.24, 0.5), body, headG, 0, 0, 0.1);
+  const lens = mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.3, 16), body, headG, 0, -0.01, -0.3); lens.rotation.x = Math.PI / 2;
+  const glass = mesh(new THREE.CircleGeometry(0.068, 16), std(0x101830, { roughness: 0.1, metalness: 0.9 }), headG, 0, -0.01, -0.452); glass.rotation.y = Math.PI;
+  mesh(new THREE.BoxGeometry(0.3, 0.2, 0.05), body, headG, 0, 0.24, 0.32);
+  const tally = mesh(new THREE.SphereGeometry(0.02, 8, 6), new THREE.MeshBasicMaterial({ color: 0x551111 }), headG, 0, 0.14, -0.14);
+  const label = canvasTex(128, 64, (c) => { c.fillStyle = '#111'; c.fillRect(0, 0, 128, 64); c.fillStyle = '#fff'; c.font = 'bold 44px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(id), 64, 34); });
+  for (const s of [-1, 1]) { const p = mesh(new THREE.PlaneGeometry(0.16, 0.08), new THREE.MeshBasicMaterial({ map: label }), headG, s * 0.112, 0.03, 0.1); p.rotation.y = s * Math.PI / 2; p.castShadow = false; }
+  g.traverse((o) => o.layers.set(id));
+  return { g, base, col, headG };
+}
+
+// ---------- studio ----------
+const BLIT_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+// recopie l'image précalculée du décor ET sa profondeur : les personnages se dessinent ensuite normalement
+const BLIT_FS = 'uniform sampler2D tColor; uniform sampler2D tDepth; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tColor, vUv).rgb, 1.0); gl_FragDepth = texture2D(tDepth, vUv).r; }';
+// passe unique, au précalcul : image en lumière linéaire -> image prête à afficher (même courbe ACES et même
+// codage sRGB que ceux appliqués par three.js aux personnages)
+const TONE_FS = `uniform sampler2D tColor; uniform float exposure; varying vec2 vUv;
+vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
+void main() {
+  vec3 c = texture2D(tColor, vUv).rgb * exposure / 0.6;
+  c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
+  c = fit(c);
+  c = clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
+  c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  gl_FragColor = vec4(c, 1.0);
+}`;
+const EXPOSURE = 1.05;
+
+export class Studio {
+  constructor(opts = {}) {
+    this.opts = { showName: 'PLEIN CADRE', ...opts };
+    // décor : rendu seulement au précalcul
+    const scene = this.scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05060a);
+    buildSet(scene, this.opts.showName);
+    // personnages : rendus à chaque image
+    const live = this.live = new THREE.Scene();
+
+    this.people = {
+      A: new Person('A', STAGE.people.A, { skin: 0xe8b796, jacket: 0x9c2440, shirt: 0xf3efe8, trouser: 0x20222a, hair: 0x4a2a1c, lips: 0xb9444e, style: 'bob' }),
+      B: new Person('B', STAGE.people.B, { skin: 0xd9a47e, jacket: 0x24406e, shirt: 0xdfe7f2, trouser: 0x2a2c33, hair: 0x2b2622, lips: 0xa8685c, style: 'short', beard: true, glasses: true }),
+    };
+    for (const p of Object.values(this.people)) { scene.add(p.fixed); live.add(p.root); }
+
+    // mêmes projecteurs dans les deux scènes ; seul le décor reçoit des ombres (calculées une fois)
+    const lights = (target, shadows) => {
+      target.add(new THREE.HemisphereLight(0xa9b8e0, 0x1a1a22, 0.55));
+      // les personnages n'ont pas les reflets d'ambiance du décor : une lumière diffuse les remplace
+      if (!shadows) target.add(new THREE.AmbientLight(0xf0f2ff, 1.15));
+      const key = new THREE.DirectionalLight(0xfff0dd, 2.3); key.position.set(-3.2, 5.2, 5.5); key.target.position.set(0, 1, 0);
+      const fill = new THREE.DirectionalLight(0xdfe8ff, 1.25); fill.position.set(3.6, 4.2, 5.0); fill.target.position.set(0, 1, 0);
+      const rimL = new THREE.DirectionalLight(0x7fa8ff, 1.5); rimL.position.set(-3, 4.5, -3.5); rimL.target.position.set(0, 1.1, 0);
+      const rimR = new THREE.DirectionalLight(0xc59bff, 1.5); rimR.position.set(3, 4.5, -3.5); rimR.target.position.set(0, 1.1, 0);
+      for (const l of [key, fill, rimL, rimR]) { target.add(l, l.target); l.layers.enableAll(); }
+      if (shadows) {
+        key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+        Object.assign(key.shadow.camera, { left: -3.5, right: 3.5, top: 3, bottom: -1.5, near: 1, far: 16 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.radius = 4;
+      }
+      return key;
+    };
+    this.key = lights(scene, true); lights(live, false);
+
+    // quadrilatère plein écran pour recopier le décor précalculé
+    this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.blitMat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, tDepth: { value: null } }, vertexShader: BLIT_VS, fragmentShader: BLIT_FS,
+      depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true, toneMapped: false });
+    this.toneMat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, exposure: { value: EXPOSURE } }, vertexShader: BLIT_VS, fragmentShader: TONE_FS,
+      depthTest: false, depthWrite: false, toneMapped: false });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blitMat); this.quad.frustumCulled = false;
+    this.quadScene = new THREE.Scene(); this.quadScene.add(this.quad);
+    this.depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+
+    this.cams = {}; this.models = {}; this.views = {}; this.hdrDraft = null; this.rev = 0; this.bakes = 0; this.lastMove = -1e9;
+    this.layout = null; this.layoutKey = '';
+    this.scenario = null;
+    this._last = 0; this._lookA = new THREE.Vector3(); this._lookB = new THREE.Vector3(); this._size = new THREE.Vector2();
+    this._frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._sphere = new THREE.Sphere(); this._c4 = new THREE.Vector4();
+    this.setLayout(JSON.parse(JSON.stringify(DEFAULT_LAYOUT)));
+    this.lastMove = -1e9;
+  }
+
+  // Peut être rappelée avec un nouveau rendu (changement d'anticrénelage, contexte graphique restauré) :
+  // les ressources liées à l'ancien contexte sont libérées et recréées.
+  attachRenderer(renderer) {
+    this.disposeGpu();
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = EXPOSURE;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // les ombres ne dépendent que des projecteurs : elles sont calculées au premier précalcul, puis réutilisées
+    renderer.shadowMap.autoUpdate = false; this.shadowReady = false;
+    renderer.autoClear = false; renderer.sortObjects = false; // l'image du décor recouvre tout : inutile d'effacer ou de trier
+    const pm = new THREE.PMREMGenerator(renderer);
+    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.32;
+    pm.dispose();
+    const gl = renderer.getContext();
+    this.hdrType = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    this.maxSamples = Math.min(4, renderer.capabilities.maxSamples || 0);
+  }
+
+  disposeGpu() {
+    if (this.scene.environment) { this.scene.environment.dispose(); this.scene.environment = null; }
+    if (this.key.shadow.map) { this.key.shadow.map.dispose(); this.key.shadow.map = null; }
+    for (const v of Object.values(this.views)) { v.rt.depthTexture.dispose(); v.rt.dispose(); }
+    this.views = {};
+    if (this.hdrDraft) { this.hdrDraft.dispose(); this.hdrDraft = null; }
+  }
+
+  setShadows() { /* conservé pour compatibilité : les ombres sont désormais précalculées avec le décor */ }
+
+  setLayout(layout) {
+    const key = JSON.stringify(layout.cameras);
+    this.layout = layout;
+    if (key === this.layoutKey) return; // rien n'a bougé : le décor précalculé reste valable
+    this.layoutKey = key; this.rev++; this.lastMove = performance.now();
+    for (const c of layout.cameras) {
+      let cam = this.cams[c.id];
+      if (!cam) {
+        cam = this.cams[c.id] = new THREE.PerspectiveCamera(30, 16 / 9, 0.15, 60);
+        cam.layers.enableAll(); cam.layers.disable(c.id);
+        const m = this.models[c.id] = buildCameraModel(c.id); this.scene.add(m.g);
+      }
+      cam.fov = fovFromFocal(c.focal); cam.position.set(c.x, c.h, c.z); cam.lookAt(c.tx, c.th, c.tz); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      const m = this.models[c.id];
+      m.g.position.set(c.x, 0, c.z);
+      m.col.scale.y = Math.max(0.2, c.h - 0.25); m.col.position.y = 0.1 + (c.h - 0.25) / 2;
+      m.headG.position.set(0, c.h, 0); m.headG.quaternion.copy(cam.quaternion);
+    }
+  }
+
+  // Ce dont dépend l'image du décor pour une caméra : son propre réglage, et celui des autres caméras
+  // seulement si elles sont dans son champ. Déplacer la CAM 1 ne fait donc pas recalculer la CAM 2
+  // si la CAM 1 n'y est pas visible.
+  viewKey(camId) {
+    const cam = this.cams[camId];
+    this._frustum.setFromProjectionMatrix(this._pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    let key = '';
+    for (const c of this.layout.cameras) {
+      if (c.id === camId) { key += JSON.stringify(c); continue; }
+      this._sphere.center.set(c.x, c.h * 0.55, c.z); this._sphere.radius = Math.max(0.9, c.h * 0.6);
+      key += this._frustum.intersectsSphere(this._sphere) ? JSON.stringify(c) : '|-';
+    }
+    return key;
+  }
+
+  setScenario(sc) {
+    this.scenario = sc;
+    this.lines = sc ? sc.items.filter((i) => i.type === 'line') : [];
+    this.medias = sc ? sc.items.filter((i) => i.type === 'media') : [];
+  }
+
+  camPos(id, out) { const c = this.layout.cameras.find((k) => k.id === id) || this.layout.cameras[0]; return out.set(c.x, c.h, c.z); }
+
+  // t : temps de l'émission (s) ; live : l'émission tourne ; wall : horloge du PC (s)
+  update(t, live, wall) {
+    const dt = Math.min(0.1, Math.max(0.001, wall - (this._last || wall - 0.02))); this._last = wall;
+    let cur = null, inMedia = false;
+    if (this.scenario && live) {
+      for (const l of this.lines) { if (t >= l.start - 0.25 && t < l.start + l.dur + 0.15) { cur = l; break; } }
+      for (const m of this.medias) if (t >= m.start && t < m.start + m.dur) inMedia = true;
+    }
+    for (const key of ['A', 'B']) {
+      const p = this.people[key], other = this.people[key === 'A' ? 'B' : 'A'];
+      const tgt = key === 'A' ? this._lookA : this._lookB;
+      let speak = 0, speaking = false, mode = 'idle';
+      if (cur) {
+        if (cur.who === key) { mode = cur.look; speaking = t >= cur.start && t < cur.start + cur.dur;
+          if (speaking) { const f = (t - cur.start) * 50, i = Math.floor(f), e = cur.env; const a = +(e[i] || 0), b = +(e[i + 1] || 0); speak = (a + (b - a) * (f - i)) / 9; }
+        } else mode = cur.look === 'cam' || cur.look === 'wide' ? (noise(wall * 0.25, p.seed + 60) > 0.2 ? 'cam1' : 'other') : 'other';
+      } else if (live && !inMedia) mode = 'other';
+      else { const k = hash(Math.floor(wall / 4.5 + p.seed * 0.5) + p.seed * 31); mode = k < 0.45 ? 'notes' : k < 0.8 ? 'other' : 'cam1'; }
+      if (mode === 'other') { tgt.copy(other.headWorld); if (!speaking && noise(wall * 0.21, p.seed + 70) > 0.62) mode = 'notes'; }
+      if (mode === 'cam') this.camPos(key === 'A' ? 2 : 3, tgt);
+      else if (mode === 'wide' || mode === 'cam1') this.camPos(1, tgt);
+      if (mode === 'notes') tgt.set(p.def.x + Math.sin(p.def.yaw) * 0.45, STAGE.desk.h, p.def.z + Math.cos(p.def.yaw) * 0.45);
+      p.animate(dt, wall, tgt, speak, speaking, key === 'A' ? 0.55 : 1);
+    }
+  }
+
+  // Zones de l'écran où les personnages peuvent se trouver : deux rectangles par personne (tête, buste et bras),
+  // en pixels, origine en bas à gauche. Renvoie { rects, union } ou { full } ou { empty }.
+  peopleRects(cam, w, h) {
+    const m = this._pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), v = this._c4, rects = [];
+    // boîtes englobantes autour de chaque personne (mètres, repère du plateau) : [dx, y0, y1, z0, z1]
+    const BOXES = [[0.27, 1.08, 1.52, -0.28, 0.3], [0.52, 0.5, 1.24, -0.32, 0.72]];
+    for (const p of Object.values(this.people)) for (const [dx, ya, yb, za, zb] of BOXES) {
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9, behind = 0;
+      for (let k = 0; k < 8; k++) {
+        v.set(p.def.x + (k & 1 ? dx : -dx), k & 2 ? yb : ya, p.def.z + (k & 4 ? zb : za), 1).applyMatrix4(m);
+        if (v.w <= 0.05) { behind++; continue; }
+        const px = (v.x / v.w * 0.5 + 0.5) * w, py = (v.y / v.w * 0.5 + 0.5) * h;
+        bx0 = Math.min(bx0, px); bx1 = Math.max(bx1, px); by0 = Math.min(by0, py); by1 = Math.max(by1, py);
+      }
+      if (behind === 8) continue;                 // derrière la caméra
+      if (behind > 0) return { full: true };      // à cheval sur le plan de la caméra : on ne prend pas de risque
+      const x0 = Math.max(0, Math.floor(bx0) - 20), y0 = Math.max(0, Math.floor(by0) - 20), x1 = Math.min(w, Math.ceil(bx1) + 20), y1 = Math.min(h, Math.ceil(by1) + 20);
+      if (x1 <= x0 || y1 <= y0) continue;         // hors champ
+      rects.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    }
+    if (!rects.length) return { empty: true };
+    let area = 0, ux0 = 1e9, uy0 = 1e9, ux1 = 0, uy1 = 0;
+    for (const r of rects) { area += r.w * r.h; ux0 = Math.min(ux0, r.x); uy0 = Math.min(uy0, r.y); ux1 = Math.max(ux1, r.x + r.w); uy1 = Math.max(uy1, r.y + r.h); }
+    if (area > 0.9 * w * h) return { full: true }; // presque tout l'écran : autant tout recopier d'un coup
+    return { rects, union: { x: ux0, y: uy0, w: ux1 - ux0, h: uy1 - uy0 } };
+  }
+
+  // Précalcule le décor vu par une caméra : image finale + profondeur.
+  // draft : version rapide pendant qu'on déplace une caméra (sans anticrénelage) ; la version soignée suit dès qu'on lâche.
+  bake(renderer, camId, w, h, draft) {
+    let v = this.views[camId];
+    if (v && (v.w !== w || v.h !== h)) { v.rt.depthTexture.dispose(); v.rt.dispose(); v = null; }
+    if (!v) {
+      const dt = new THREE.DepthTexture(w, h); dt.minFilter = dt.magFilter = THREE.NearestFilter;
+      // l'image est recopiée pixel pour pixel : filtrage « au plus proche », le moins coûteux
+      const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true, depthTexture: dt, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+      rt.texture.colorSpace = THREE.NoColorSpace;
+      // cam : la caméra telle qu'elle était au moment du précalcul ; les personnages sont dessinés avec elle,
+      // pour rester exactement à leur place dans l'image du décor même si la caméra est en train de bouger
+      v = this.views[camId] = { rt, w, h, lastDraft: 0, cam: new THREE.PerspectiveCamera() };
+    }
+    let hdr;
+    if (draft) { // version rapide : moitié de la définition, agrandie
+      const dw = Math.ceil(w / 2), dh = Math.ceil(h / 2);
+      if (!this.hdrDraft || this.hdrDraft.width !== dw || this.hdrDraft.height !== dh) {
+        if (this.hdrDraft) this.hdrDraft.dispose();
+        this.hdrDraft = new THREE.WebGLRenderTarget(dw, dh, { type: this.hdrType, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+      }
+      hdr = this.hdrDraft;
+    } else {
+      hdr = new THREE.WebGLRenderTarget(w, h, { type: this.hdrType, samples: this.maxSamples, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+    }
+    const cam = this.cams[camId];
+    cam.aspect = w / h; cam.updateProjectionMatrix();
+    // ombres : recalculées à la version soignée qui suit un déplacement (les autres caméras portent une ombre)
+    if (!this.shadowReady || (!draft && this.shadowRev !== this.rev)) { renderer.shadowMap.needsUpdate = true; this.shadowReady = true; this.shadowRev = this.rev; }
+    // 1) décor complet en lumière linéaire (anticrénelé pour la version soignée)
+    renderer.setRenderTarget(hdr); renderer.clear();
+    renderer.render(this.scene, cam);
+    // 2) profondeur seule (sans les silhouettes d'ombre, qui ne doivent rien masquer)
+    for (const p of Object.values(this.people)) p.shadow.visible = false;
+    this.scene.overrideMaterial = this.depthOnly;
+    renderer.setRenderTarget(v.rt); renderer.clear();
+    renderer.render(this.scene, cam);
+    this.scene.overrideMaterial = null;
+    for (const p of Object.values(this.people)) p.shadow.visible = true;
+    // 3) conversion en image prête à afficher, dans la même cible (la profondeur n'est pas touchée)
+    this.quad.material = this.toneMat; this.toneMat.uniforms.tColor.value = hdr.texture;
+    renderer.render(this.quadScene, this.quadCam);
+    renderer.setRenderTarget(null);
+    // la grande cible intermédiaire ne sert qu'ici : on la libère tout de suite
+    if (!draft) { hdr.dispose(); if (this.hdrDraft) { this.hdrDraft.dispose(); this.hdrDraft = null; } }
+    v.key = this.viewKey(camId); v.keyRev = this.rev; v.draft = !!draft; v.lastDraft = performance.now();
+    v.cam.copy(cam); v.cam.updateMatrixWorld();
+    v.zones = this.peopleRects(cam, w, h); v.rect = v.zones.union || v.zones; v.fresh = true; this.bakes++;
+    return v;
+  }
+
+  // partial : le canevas garde son contenu d'une image à l'autre (preserveDrawingBuffer) ; on ne redessine
+  // alors que la zone où se trouvent les personnages. À n'utiliser que si le canevas sert à une seule caméra.
+  render(renderer, camId, partial) {
+    renderer.getDrawingBufferSize(this._size);
+    const w = this._size.x, h = this._size.y, now = performance.now();
+    let v = this.views[camId];
+    if (v && v.w === w && v.h === h && v.keyRev !== this.rev) {
+      if (v.key === this.viewKey(camId)) v.keyRev = this.rev; // rien de visible n'a changé pour cette caméra
+    }
+    if (!v || v.w !== w || v.h !== h) v = this.bake(renderer, camId, w, h, false);
+    else if (v.keyRev !== this.rev) {
+      // une caméra bouge : précalcul rapide, au plus 5 fois par seconde ; entre deux, on garde l'image précédente
+      if (now - this.lastMove >= 300) v = this.bake(renderer, camId, w, h, false);
+      else if (now - v.lastDraft > 200) v = this.bake(renderer, camId, w, h, true);
+    } else if (v.draft && now - this.lastMove >= 300) v = this.bake(renderer, camId, w, h, false);
+
+    this.quad.material = this.blitMat;
+    this.blitMat.uniforms.tColor.value = v.rt.texture; this.blitMat.uniforms.tDepth.value = v.rt.depthTexture;
+    const z = v.zones, clip = partial && !v.fresh && !z.full;
+    v.fresh = false;
+    if (!clip) {
+      renderer.render(this.quadScene, this.quadCam); // décor : image et profondeur recopiées d'un seul trait
+      renderer.render(this.live, v.cam);              // personnages
+      return;
+    }
+    if (z.empty) return; // aucun personnage dans le champ : l'image du décor est déjà à l'écran
+    renderer.setScissorTest(true);
+    for (const r of z.rects) { renderer.setScissor(r.x, r.y, r.w, r.h); renderer.render(this.quadScene, this.quadCam); }
+    renderer.setScissor(z.union.x, z.union.y, z.union.w, z.union.h);
+    renderer.render(this.live, v.cam);
+    renderer.setScissorTest(false);
+  }
+}
