@@ -1,0 +1,158 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}canvas{display:block}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Habillage (titres, crédits, cartons) posé par-dessus les fonds vidéo générés avec Higgsfield.
+// renderFrame(clip, t) dessine l'instant t sur un fond TRANSPARENT et renvoie une image PNG (avec couche alpha) ;
+// render_habillage.js la superpose à la vidéo de fond avec ffmpeg.
+const W = 1920, H = 1080, cv = document.getElementById('c'), c = cv.getContext('2d');
+const FONT = 'Inter, "Helvetica Neue", Arial, sans-serif';
+const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const seg = (t, a, b) => cl((t - a) / (b - a));
+const eo = (x) => 1 - Math.pow(1 - cl(x), 3), eio = (x) => { x = cl(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+// apparition a→b puis disparition c→d
+const inout = (t, a, b, cc, d) => Math.min(eo(seg(t, a, b)), 1 - eio(seg(t, cc, d)));
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const STARS = (() => { const r = rng(11), a = []; for (let i = 0; i < 500; i++) a.push({ x: r(), y: r(), s: Math.pow(r(), 3) * 2.4 + 0.4, p: r() * 6.28, f: 0.5 + r() * 2.5, w: r() }); return a; })();
+
+function txt(s, x, y, size, o = {}) {
+  const { weight = 700, color = '#fff', align = 'center', alpha = 1, ls = 0, base = 'middle', shadow = 0, glowCol = 'rgba(0,0,0,0.75)', font = FONT, style = '' } = o;
+  if (alpha <= 0) return;
+  c.save();
+  c.font = `${style} ${weight} ${size}px ${font}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = base; c.globalAlpha = cl(alpha);
+  c.letterSpacing = ls + 'px';
+  if (shadow) { c.shadowColor = glowCol; c.shadowBlur = shadow; }
+  // le letterSpacing ajoute un espace après la dernière lettre : on recentre
+  const dx = align === 'center' ? ls / 2 : 0;
+  c.fillText(s, x + dx, y);
+  c.restore();
+}
+function brackets(cx, cy, w, h, len, lw, col, alpha) {
+  if (alpha <= 0) return;
+  c.save(); c.strokeStyle = col; c.lineWidth = lw; c.globalAlpha = cl(alpha); c.lineCap = 'square';
+  c.shadowColor = col; c.shadowBlur = 18;
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = cx + sx * w / 2, y = cy + sy * h / 2; c.beginPath(); c.moveTo(x - sx * len, y); c.lineTo(x, y); c.lineTo(x, y - sy * len); c.stroke(); }
+  c.restore();
+}
+function veil(a, col = '#000') { if (a <= 0) return; c.save(); c.globalAlpha = cl(a); c.fillStyle = col; c.fillRect(0, 0, W, H); c.restore(); }
+// dégradé sombre doux (lisibilité des textes posés sur l'image)
+function shade(cx, cy, rx, ry, a) {
+  if (a <= 0) return;
+  c.save(); c.translate(cx, cy); c.scale(1, ry / rx);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, `rgba(2,4,20,${0.55 * a})`); g.addColorStop(1, 'rgba(2,4,20,0)');
+  c.fillStyle = g; c.fillRect(-rx, -rx, 2 * rx, 2 * rx); c.restore();
+}
+// logo « PLEIN CADRE » encadré
+function logo(cx, cy, s, alpha, reveal = 1) {
+  if (alpha <= 0) return;
+  const title = 'PLEIN CADRE', ls0 = 8 * s;
+  c.save(); c.font = `800 ${120 * s}px ${FONT}`; c.letterSpacing = ls0 + 'px';
+  const tw = c.measureText(title).width - ls0;
+  c.restore();
+  const k = eo(seg(reveal, 0, 0.55));
+  txt(title, cx, cy, 120 * s, { weight: 800, ls: ls0 + (1 - k) * 40 * s, alpha: alpha * k, shadow: 30 * s, glowCol: 'rgba(90,190,255,0.85)' });
+  const k2 = eio(seg(reveal, 0.25, 0.85)), fw = tw + 120 * s, fh = 250 * s;
+  c.save(); c.strokeStyle = '#7fd6ff'; c.lineWidth = 6 * s; c.globalAlpha = cl(alpha); c.shadowColor = '#5cc8ff'; c.shadowBlur = 20 * s;
+  const per = 2 * (fw + fh); c.setLineDash([per * k2, per]); c.strokeRect(cx - fw / 2, cy - fh / 2 + 12 * s, fw, fh); c.restore();
+  txt('LE MAGAZINE DES DÉCOUVERTES', cx, cy + 86 * s, 30 * s, { weight: 500, color: '#c7e6ff', alpha: alpha * eo(seg(reveal, 0.55, 1)), ls: 7 * s, shadow: 12 * s });
+}
+
+// ---------- GÉNÉRIQUE DE DÉBUT ----------
+// Fond Higgsfield : vol dans une nébuleuse, des traits cyan dessinent un cadre de visée au centre.
+function GENERIQUE(t) {
+  veil(1 - seg(t, 0, 0.6));
+  // repères de tournage discrets (REC + code temporel) pendant la construction du cadre
+  const a = inout(t, 0.8, 1.4, 6.6, 7.3);
+  if (a > 0) {
+    c.save(); c.globalAlpha = a * (0.55 + 0.45 * (Math.floor(t * 2) % 2)); c.fillStyle = '#ff3b3b'; c.shadowColor = '#ff3b3b'; c.shadowBlur = 14;
+    c.beginPath(); c.arc(140, 112, 11, 0, 7); c.fill(); c.restore();
+    txt('REC', 166, 113, 26, { weight: 700, align: 'left', alpha: a, ls: 3, shadow: 8 });
+    const f = Math.floor(t * 25), tc = `00:00:${String(Math.floor(f / 25)).padStart(2, '0')}:${String(f % 25).padStart(2, '0')}`;
+    txt(tc, W - 140, 113, 26, { weight: 500, align: 'right', alpha: a * 0.9, ls: 2, font: '"JetBrains Mono", monospace', shadow: 8 });
+    txt('CURIOSITÉ', W / 2, H - 150, 34, { weight: 600, color: '#bfe1ff', ls: 14, alpha: inout(t, 1.5, 2.1, 3.4, 4.0) * 0.9, shadow: 14 });
+    txt('DÉCOUVERTES', W / 2, H - 150, 34, { weight: 600, color: '#bfe1ff', ls: 14, alpha: inout(t, 4.2, 4.8, 6.2, 6.8) * 0.9, shadow: 14 });
+  }
+  // titre dans le cadre de visée (le cadre de la vidéo grandit lentement : centre ≈ 975 × 548)
+  const r = seg(t, 7.4, 9.1), z = 1 + 0.06 * seg(t, 7.4, 12);
+  shade(975, 548, 520 * z, 260 * z, eo(seg(t, 7.1, 8.1)));
+  logo(975, 520, 0.86 * z, 1, r);
+}
+
+// ---------- GÉNÉRIQUE DE FIN ----------
+// Fond Higgsfield : recul aérien depuis la coupole d'un observatoire sous la Voie lactée.
+const CREDITS = [
+  ['PRÉSENTATION', 'Claire Morel'],
+  ['INVITÉ', 'Marc Delmas'],
+  ['REPORTAGE', 'La rédaction de Plein Cadre'],
+  ['RÉALISATION', 'Les étudiants en régie'],
+];
+function GENERIQUE_FIN(t) {
+  veil(1 - seg(t, 0, 0.5));
+  const top = inout(t, 0.3, 1.0, 8.6, 9.2);
+  // petit logo en haut
+  if (top > 0) {
+    txt('PLEIN CADRE', W / 2, 92, 40, { weight: 800, ls: 4, alpha: top, shadow: 16, glowCol: 'rgba(0,0,0,0.9)' });
+    brackets(W / 2, 92, 330, 74, 16, 3, '#7fd6ff', top);
+  }
+  const d = 2.1, t0 = 0.8;
+  CREDITS.forEach(([role, name], i) => {
+    const a = t0 + i * d, a2 = inout(t, a, a + 0.45, a + d - 0.35, a + d);
+    if (a2 <= 0) return;
+    const y = 300 + (1 - eo(seg(t, a, a + 0.6))) * 18;
+    shade(W / 2, y, 560, 130, a2);
+    txt(role, W / 2, y - 46, 26, { weight: 600, color: '#9fd4ff', ls: 9, alpha: a2, shadow: 14, glowCol: 'rgba(0,0,0,0.9)' });
+    txt(name, W / 2, y + 18, 66, { weight: 700, alpha: a2, shadow: 22, glowCol: 'rgba(0,0,0,0.85)' });
+  });
+  // logo final puis noir
+  const L = inout(t, 9.0, 9.6, 20, 21);
+  if (L > 0) { shade(W / 2, 400, 600, 260, L); logo(W / 2, 390, 0.72, L, seg(t, 9.0, 10.2)); }
+  veil(eio(seg(t, 10.2, 11.0)));
+}
+
+// ---------- PUB ----------
+const PUB_TL = { adStart: 2.0, adEnd: 14.71, dur: 16.71, p3: 11.75, p3b: 13.38 };
+function cardBg(t, seed) {
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#090c2a'); g.addColorStop(0.55, '#1d1660'); g.addColorStop(1, '#062a55');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (const [x, y, r, col] of [[0.25 + 0.03 * Math.sin(t + seed), 0.32, 760, 'rgba(130,80,255,0.45)'], [0.78, 0.72 + 0.03 * Math.cos(t), 820, 'rgba(30,160,255,0.40)']]) {
+    const rg = c.createRadialGradient(x * W, y * H, 0, x * W, y * H, r); rg.addColorStop(0, col); rg.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = rg; c.fillRect(0, 0, W, H);
+  }
+  c.save();
+  for (const s of STARS) { c.globalAlpha = (0.25 + 0.6 * s.w) * (0.6 + 0.4 * Math.sin(t * s.f + s.p)); c.fillStyle = '#fff'; c.beginPath(); c.arc(((s.x + t * 0.01 * (0.3 + s.w)) % 1) * W, s.y * H, s.s, 0, 7); c.fill(); }
+  c.restore();
+}
+function pubCard(t, T) {   // t : temps depuis le début du carton (durée T)
+  cardBg(t, T);
+  const k = eo(seg(t, 0.05, 0.6)), out = eio(seg(t, T - 0.25, T));
+  const bw = 900 + (1 - k) * 500, bh = 300 + (1 - k) * 160;
+  brackets(W / 2, H / 2, bw, bh, 60, 7, '#7fd6ff', k);
+  txt('PUBLICITÉ', W / 2, H / 2 - 4, 150, { weight: 800, ls: 12 + (1 - k) * 50, alpha: k, shadow: 34, glowCol: 'rgba(90,190,255,0.8)' });
+  // balayage lumineux
+  const sx = -300 + eio(seg(t, 0.4, 1.4)) * (W + 600);
+  c.save(); c.beginPath(); c.rect(W / 2 - bw / 2, H / 2 - bh / 2, bw, bh); c.clip(); c.globalCompositeOperation = 'lighter'; const lg = c.createLinearGradient(sx - 160, 0, sx + 160, 0);
+  lg.addColorStop(0, 'rgba(120,200,255,0)'); lg.addColorStop(0.5, 'rgba(120,200,255,0.22)'); lg.addColorStop(1, 'rgba(120,200,255,0)');
+  c.fillStyle = lg; c.fillRect(sx - 160, H / 2 - bh / 2, 320, bh); c.restore();
+  txt('PLEIN CADRE', W / 2, H - 110, 28, { weight: 700, ls: 6, color: '#c7e6ff', alpha: k * 0.85 });
+  veil(out);
+}
+function PUB(t) {
+  const T = PUB_TL;
+  if (t < T.adStart) return pubCard(t, T.adStart);
+  if (t >= T.adEnd) return pubCard(t - T.adEnd, T.dur - T.adEnd);
+  // spot Thé Boréal (vidéo Higgsfield : cueillette, théière, tasse devant l'aurore boréale)
+  veil(1 - seg(t, T.adStart, T.adStart + 0.25));
+  const mark = inout(t, 2.6, 3.2, 10.9, 11.5);
+  txt('THÉ BORÉAL', 120, H - 105, 34, { weight: 700, align: 'left', ls: 10, color: '#f2fff9', alpha: mark, shadow: 22, glowCol: 'rgba(0,0,0,0.95)' });
+  // plan final : nom de marque et signature, calés sur la voix off
+  const a = eo(seg(t, T.p3 - 0.1, T.p3 + 0.7)), b = eo(seg(t, T.p3b - 0.1, T.p3b + 0.5));
+  shade(W / 2, 330, 760, 230, a);
+  txt('THÉ BORÉAL', W / 2, 300 + (1 - a) * 20, 128, { weight: 300, ls: 26 + (1 - a) * 30, alpha: a, shadow: 30, glowCol: 'rgba(0,20,15,0.85)' });
+  c.save(); c.globalAlpha = a; c.fillStyle = '#9ff5d2'; c.fillRect(W / 2 - 160 * a, 382, 320 * a, 2); c.restore();
+  txt('Le goût du calme.', W / 2, 444, 58, { weight: 500, style: 'italic', font: '"Inter Display", Inter, sans-serif', color: '#dcfff1', alpha: b, shadow: 20, glowCol: 'rgba(0,20,15,0.9)' });
+  veil(eio(seg(t, T.adEnd - 0.2, T.adEnd)));
+}
+
+const CLIPS = { GENERIQUE, GENERIQUE_FIN, PUB };
+window.renderFrame = (clip, t) => { c.clearRect(0, 0, W, H); CLIPS[clip](t); return cv.toDataURL('image/png'); };
+</script>
+</body></html>

@@ -4,6 +4,8 @@
 - `websrc/` : moteur 3D du plateau (`scene.js`), page caméra (`cam.js`), interface (`ui.js`) ; `web/` : pages et styles embarqués dans l'exécutable.
 - `content/` : fabrication des contenus — `scenario_etoiles.json` (texte de l'émission), `gen_voices.py` (voix Piper + chronologie),
   `gen_clips_audio.py` (musiques et mixage des clips), `clips.html` + `render_clips.js` (images des clips).
+  Générique, générique de fin et pub : fonds vidéo, musiques et voix générés avec Higgsfield dans `content/higgsfield/`
+  (voir `content/higgsfield/SOURCES.md`), montés par `habillage.html` + `render_habillage.js`. Le reportage reste dessiné par `render_clips.js`.
 - `build.sh` : `npm i` puis construit `build/RegieSim.exe` ; `package.sh` : assemble `dist/RegieSim` et le zip.
 
 Pour régénérer les voix : `python -m venv content/.venv`, `pip install piper-tts numpy scipy`, télécharger dans `content/voices/`
