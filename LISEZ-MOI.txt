@@ -1,16 +1,20 @@
-RÉGIESIM 1.7 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 1.8 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
 
-NOUVEAU EN 1.7 : la SCRIPTE, une voix qui annonce les décomptes (« Reportage
-dans trente secondes… cinq, quatre, trois, deux, un, top ! »). Elle sort
-uniquement par l'ordinateur, jamais par les sorties SDI. Et une interface plus
-confortable : grand décompte coloré, temps restant, raccourcis clavier,
-confirmations, messages d'erreur visibles, rapport en un fichier pour
-l'assistance. Voir le point 5 (« LA SCRIPTE » et « CONFORT D'UTILISATION »).
-Mise à jour depuis la 1.6 : il suffit de remplacer RegieSim.exe et ce fichier.
+NOUVEAU EN 1.8 : des PERSONNAGES RÉALISTES sur le plateau. La présentatrice et
+l'invité ne sont plus des silhouettes dessinées : ce sont deux personnages de
+la bibliothèque Microsoft Rocketbox (visage, cheveux, vêtements, mains), qui
+parlent, se regardent, hochent la tête et font des gestes comme avant. Ils ne
+demandent pas plus de travail au PC que les anciens (pas plus de triangles,
+quatre fois moins de commandes de dessin), et l'agent « Ressources » surveille
+maintenant aussi le plateau : si le PC ne suit pas, il revient de lui-même aux
+personnages simplifiés. Voir le point 5 (« LES PERSONNAGES ») et le point 7.
+Mise à jour depuis la 1.6 ou la 1.7 : il suffit de remplacer RegieSim.exe et ce
+fichier (les personnages sont à l'intérieur de RegieSim.exe).
 
-(1.6 : entrée des joueurs, commentaires du match, ralentis sans volet, stade
-allégé. 1.5 : le football et ses trois « agents ».)
+(1.7 : la scripte, qui annonce les décomptes à voix haute sur l'ordinateur, et
+une interface plus confortable. 1.6 : entrée des joueurs, commentaires du match,
+ralentis sans volet, stade allégé. 1.5 : le football et ses trois « agents ».)
 
 RégieSim fabrique une émission de plateau virtuelle (présentatrice + invité, voix de
 synthèse) et l'envoie vers votre mélangeur par les 4 sorties SDI de la carte
@@ -34,6 +38,7 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
   medias\          les voix de l'émission et les clips vidéo
   casparcg\        dossier VIDE : c'est ici qu'il faut copier CasparCG (voir point 2)
   LISEZ-MOI.txt    ce fichier
+  LICENCE-Rocketbox.txt   licence (MIT) des personnages réalistes, à garder avec le programme
 
   RégieSim crée lui-même, au premier lancement : config.json (réglages),
   plateau.json (position des caméras) et logs\ (journaux).
@@ -108,6 +113,30 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     - Les caméras sont visibles à l'image : si la CAM 2 est dans le champ de la
       CAM 1, on la verra dans le plan large, comme sur un vrai plateau.
     - Le placement est mémorisé d'une séance à l'autre.
+
+  LES PERSONNAGES (nouveau en 1.8)
+    - Claire (la présentatrice) et Marc (l'invité) sont maintenant des
+      personnages réalistes. Rien ne change dans l'émission : mêmes voix, même
+      texte, mêmes regards (face caméra, vers l'invité, vers le plan large),
+      mêmes places. Marc est un peu plus grand que Claire : pensez à vérifier
+      vos cadres (la CAM 3 d'origine le cadre un peu bas ; glisser son point de
+      visée ou monter la « Hauteur de visée »).
+    - Ils ne coûtent pas plus cher à calculer que les anciens personnages :
+      environ 16 000 triangles pour les deux (18 600 avant), dessinés en 6
+      commandes au lieu de 28, et moins de 0,2 milliseconde de processeur par
+      image (sur 40 disponibles). Le décor reste calculé une seule fois par
+      caméra, comme depuis la 1.2.
+    - Garde-fou : l'agent « Ressources » (cadre « Agents ») surveille la
+      fluidité pendant le plateau. Si l'image saccade, ou si CasparCG calcule
+      l'image sans carte graphique, il remet de lui-même les personnages
+      simplifiés (les anciens), AVANT de baisser la définition de l'image, et
+      l'écrit dans le Journal. Il ne revient pas en arrière tout seul : pour
+      réessayer les personnages réalistes, « Réglages » -> « Enregistrer ».
+    - Choix à la main : « Réglages » -> « Personnages du plateau » :
+      « Automatique » (conseillé), « Réalistes, toujours » ou « Simplifiés ».
+    - Le football n'est pas concerné : ses joueurs, vus de loin, restent
+      stylisés, et les personnages du plateau n'occupent pas la carte graphique
+      pendant un match.
 
   CONTRÔLE DES LIAISONS
     - « Mire de barres + 1 kHz » : pour vérifier les 4 entrées du mélangeur.
@@ -289,7 +318,9 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
       restent une surprise).
 
   LES AGENTS (cadre « Agents », en bas à droite)
-    Trois petits programmes surveillent le football en permanence :
+    Trois petits programmes surveillent le football en permanence (depuis la
+    1.8, l'agent « Ressources » surveille aussi le plateau : voir le point 5,
+    « LES PERSONNAGES ») :
     - Agent « Déroulement » : vérifie que le match tiré au sort est cohérent, que
       les 4 caméras répondent, affichent le même match et la même seconde. Si une
       caméra décroche, il recharge sa page (3 essais), puis demande
@@ -332,6 +363,14 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
         quelle que soit la source prise au mélangeur.
       . « Sur les 3 caméras » ou « Sur la CAM 1 seulement » : les voix sont sur
         les caméras, le son des médias reste sur la sortie 4.
+  - Personnages du plateau (nouveau en 1.8) :
+      . « Automatique » (conseillé) : personnages réalistes ; l'agent
+        « Ressources » revient aux personnages simplifiés si le PC ne suit pas.
+      . « Réalistes, toujours » : l'agent n'y touche jamais, même si l'image
+        saccade (le réglage automatique de la qualité baissera alors la
+        définition).
+      . « Simplifiés » : les personnages dessinés des versions précédentes, les
+        plus légers. À choisir si CasparCG n'utilise pas la carte graphique.
   - Qualité du rendu 3D. Depuis la version 1.2, le décor n'est plus recalculé à
     chaque image : il est calculé une fois par caméra (et à chaque déplacement de
     caméra), puis réutilisé comme une image qui garde sa profondeur. Seuls les
@@ -451,23 +490,38 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 
 9. À SAVOIR
 -----------
-  - Mise à jour depuis la 1.6 : remplacer RegieSim.exe et ce fichier, c'est tout
-    (la voix de la scripte est à l'intérieur de RegieSim.exe). Depuis une version
+  - Mise à jour depuis la 1.6 ou la 1.7 : remplacer RegieSim.exe et ce fichier,
+    c'est tout (la voix de la scripte et les personnages réalistes sont à
+    l'intérieur de RegieSim.exe, qui passe de 9 à 13 Mo). Depuis une version
     plus ancienne : copier aussi le dossier « medias\COMMENTAIRE » (commentaires
     du football, arrivés en 1.6) ; depuis une version antérieure à la 1.4, remplacer
     aussi « medias\ETOILES » et « medias\CLIPS » (voix, reportage, génériques
     et pub refaits en 1.4). Vos réglages, votre plan de plateau,
     le dossier casparcg et vos propres scénarios sont conservés ; les réglages sont
     mis à niveau automatiquement (votre choix de qualité est gardé ; depuis la 1.3 :
-    voix du plateau sur la sortie MÉDIA ; depuis la 1.7 : scripte activée). Les
+    voix du plateau sur la sortie MÉDIA ; depuis la 1.7 : scripte activée ; depuis
+    la 1.8 : personnages en « Automatique »). Les
     sons du stade sont fabriqués au premier lancement dans medias\FOOT.
-  - Le fichier logs\performance.csv des versions précédentes est renommé
-    performance_v1.2.csv (le nouveau a des colonnes en plus pour le football).
+  - Le fichier logs\performance.csv de la 1.7 est renommé performance_v1.7.csv
+    (le nouveau a une colonne en plus : personnages réalistes ou simplifiés).
   - Version 1.4 : nouvelles voix, plus naturelles (présentatrice, invité, voix off
     et interview du reportage). L'émission dure maintenant 4 min 35 (au lieu de
     4 min 24) ; une réplique change : « Notez bien la date. » (au lieu de « On
     note la date. »). Toutes les voix sont au même niveau (-19 LUFS, comme les
     clips).
+  - Version 1.8 : ce qui est vérifié ici, sur un banc SANS carte graphique (le
+    pire cas) : l'image est exacte (aucun pixel faux après 30 secondes
+    d'émission), les personnages réalistes ne demandent presque rien au
+    processeur, et l'agent revient bien aux personnages simplifiés quand le
+    calcul se fait sans carte graphique (essai complet avec un faux CasparCG).
+    Sur ce banc sans carte graphique, les personnages réalistes coûtent environ
+    1,8 fois les simplifiés : c'est précisément le cas où l'agent les retire.
+    Ce qui n'est PAS vérifié : la fluidité sur le PC de la régie, avec sa vraie
+    carte graphique et le vrai CasparCG. Avec une carte graphique, je m'attends
+    à ce qu'il n'y ait aucune différence, mais seule la première séance le
+    dira : regarder la note de fluidité et le cadre « Agents », et m'envoyer le
+    rapport (« Journal » -> « Enregistrer un rapport ») si l'agent a simplifié
+    les personnages.
   - Version 1.7 : la scripte et la nouvelle interface sont vérifiées ici dans un
     navigateur (les annonces partent au bon instant, à quelques centièmes de
     seconde près, et aucune n'est envoyée à CasparCG ; le texte de chaque annonce
@@ -481,8 +535,10 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     football sont mesurés sur un banc sans carte graphique (le pire cas), pas sur
     votre PC. Le football n'a jamais tourné sur le PC de la régie : la première
     séance est un essai, à faire avant de le donner aux élèves.
-  - Les personnages sont stylisés (3D « low-poly ») : l'objectif est de travailler
-    le rythme, les valeurs de plan, les raccords et les tops, pas le réalisme.
+  - Les personnages réalistes viennent d'une bibliothèque de 2010-2020 pensée
+    pour le temps réel : ils sont crédibles en plan poitrine et en plan large,
+    moins en très gros plan. L'objectif reste de travailler le rythme, les
+    valeurs de plan, les raccords et les tops.
   - Une émission est fournie (« Plein Cadre — La tête dans les étoiles »), plus
     le match de football. D'autres scénarios de plateau peuvent être ajoutés dans
     le dossier « medias ».
@@ -497,3 +553,7 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
   Clubs, joueurs, publicités et sons du stade fictifs, fabriqués par le
   simulateur. Sortie vidéo : CasparCG Server (GPL v3, casparcg.com),
   à copier depuis votre installation. Rendu 3D : three.js (licence MIT).
+  Personnages réalistes du plateau : Microsoft Rocketbox Avatar Library
+  (© 2020 Microsoft, licence MIT, github.com/microsoft/Microsoft-Rocketbox),
+  avatars « Business_Female_02 » et « Male_Adult_05 », allégés pour le
+  simulateur. Le texte de la licence est dans LICENCE-Rocketbox.txt.

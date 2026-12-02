@@ -252,11 +252,14 @@ func TestMigrationToV7(t *testing.T) {
 	if migrateConfig(&c) || c.Scripte {
 		t.Fatalf("un config.json à jour ne doit pas être modifié")
 	}
-	// messages : un fichier de la 1.6 n'annonce que la nouveauté de la 1.7
-	if n := migrationNotes(6, c); len(n) != 1 || !strings.Contains(n[0], "scripte") {
+	// messages : un par étape franchie (depuis la 1.6 : la scripte de la 1.7 et les personnages de la 1.8)
+	if n := migrationNotes(6, c); len(n) != 2 || !strings.Contains(n[0], "scripte") || !strings.Contains(n[1], "personnages") {
 		t.Fatalf("messages de migration depuis la v6 : %v", n)
 	}
-	if n := migrationNotes(3, c); len(n) != 4 {
+	if n := migrationNotes(7, c); len(n) != 1 || !strings.Contains(n[0], "personnages") {
+		t.Fatalf("messages de migration depuis la v7 : %v", n)
+	}
+	if n := migrationNotes(3, c); len(n) != 5 {
 		t.Fatalf("messages de migration depuis la v3 : %v", n)
 	}
 }

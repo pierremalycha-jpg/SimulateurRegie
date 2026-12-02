@@ -436,6 +436,7 @@ function apply(s) {
   drawAgents(s.agents);
   drawFootPanel(s);
   if (!dragging && Date.now() - localEdit > 700) { layout = s.layout; if (studio) studio.setLayout(layout); drawCams(); drawPanel(); }
+  if (studio && s.render && s.render.people && s.show.kind !== 'foot') studio.setPeopleStyle(s.render.people); // comme sur les sorties (rien à charger pendant le football)
   loadScenario();
   const sc = $('#scenario'), k = JSON.stringify(s.scenarios);
   if (sc.dataset.k !== k) { sc.dataset.k = k; sc.textContent = ''; for (const x of s.scenarios) sc.append(el('option', { value: x.id, text: x.title })); }
@@ -465,7 +466,8 @@ function apply(s) {
   const want = Math.round((r.fps || 50) / (r.tier >= 2 ? 2 : 1)); // niveaux 2 à 5 : 25 images/s
   drawScore(s.perf);
   const igpu = /intel|uhd graphics|iris|hd graphics/i.test(r.gpu || '') && !/nvidia|geforce|radeon|rtx|gtx/i.test(r.gpu || '');
-  if (fl.length) ri.textContent = `Images/s produites : ${fl.join(' · ')} (attendu : ${want}) — rendu ${TIER[r.tier] || ''}${r.auto ? ' (automatique)' : ''}.` + (r.gpu ? ` Carte graphique : ${r.gpu}.` : '') + (r.note ? ' ' + r.note : '')
+  const who = foot ? '' : r.people === 'real' ? ' Personnages réalistes.' : r.people_fallback ? ' Personnages simplifiés par l\'agent Ressources (le PC ne suivait pas).' : ' Personnages simplifiés.';
+  if (fl.length) ri.textContent = `Images/s produites : ${fl.join(' · ')} (attendu : ${want}) — rendu ${TIER[r.tier] || ''}${r.auto ? ' (automatique)' : ''}.` + who + (r.gpu ? ` Carte graphique : ${r.gpu}.` : '') + (r.note ? ' ' + r.note : '')
     + (igpu ? ' CasparCG utilise la puce graphique intégrée Intel : si le PC a une carte NVIDIA ou AMD, l\'imposer pour casparcg.exe dans Paramètres Windows → Système → Affichage → Graphiques (« Performances élevées »).' : '');
   ri.style.color = fl.length && Math.min(...fl) < want - 1 ? 'var(--bad)' : '';
   drawClips(); syncMedia();
@@ -492,6 +494,7 @@ $('#btnSettings').addEventListener('click', () => {
   $('#sDevices').textContent = (state.caspar.devices || []).length ? 'Cartes vues par CasparCG : ' + state.caspar.devices.join(' · ') : '';
   $('#sEmbedded').checked = c.embedded_audio; $('#sVoice').value = c.voice_output || 'media';
   $('#sSysAudio').checked = c.system_audio; $('#sScreen').checked = c.screen_preview; $('#sQuality').value = c.quality || 'auto'; $('#sLead').value = c.audio_lead_ms;
+  $('#sPeople').value = c.people || 'auto';
   $('#sError').hidden = true;
   $('#dlgSettings').showModal();
 });
@@ -500,7 +503,7 @@ $('#sSave').addEventListener('click', async () => {
   const err = (m) => { $('#sError').textContent = m; $('#sError').hidden = false; };
   const c = { ...state.config, casparcg_dir: $('#sCaspar').value.trim(), video_mode: $('#sMode').value, buffer_depth: +$('#sBuffer').value || 6, angle_backend: $('#sAngle').value,
     embedded_audio: $('#sEmbedded').checked, voice_output: $('#sVoice').value, system_audio: $('#sSysAudio').checked, screen_preview: $('#sScreen').checked,
-    quality: $('#sQuality').value, audio_lead_ms: +$('#sLead').value || 0,
+    quality: $('#sQuality').value, audio_lead_ms: +$('#sLead').value || 0, people: $('#sPeople').value,
     outputs: state.config.outputs.map((o, i) => ({ feed: o.feed, device: +document.querySelector(`#sOutputs select[data-i="${i}"]`).value })) };
   // deux flux sur le même connecteur : on le dit ici, la fenêtre reste ouverte pour corriger
   const used = c.outputs.filter((o) => o.device > 0).map((o) => o.device), dup = used.find((d, i) => used.indexOf(d) !== i);
@@ -825,6 +828,6 @@ function drawAgents(ag) {
   }
   box.append(el('div', { class: 'sup', text: ag.sup || '' }));
   const notes = [ag.dero.note, ag.res.note].filter((v) => v >= 0);
-  badge.hidden = !foot || !notes.length;
+  badge.hidden = !notes.length; // (depuis la 1.8, l'agent Ressources est aussi noté pendant le plateau)
   if (notes.length) { const lo = Math.min(...notes); badge.textContent = `Agents ${lo}/10`; badge.title = ag.sup; badge.className = 'pill ' + (lo >= 9 ? 'ok' : lo >= 7 ? 'wait' : 'bad'); }
 }

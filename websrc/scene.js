@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshGouraudMaterial } from 'three/examples/jsm/materials/MeshGouraudMaterial.js';
+import { Avatar } from './avatar.js';
 
 export const SENSOR_H = 5.39; // capteur 2/3" (mm) : hauteur utile en 16/9
 export const SENSOR_W = 9.59;
@@ -131,10 +132,11 @@ class Person {
     mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 24), chrome, f, 0, 0.02, -0.02);
     mesh(new THREE.BoxGeometry(0.42, 0.5, 0.06), dark, f, 0, 0.82, -0.26).rotation.x = -0.12;
     const trouser = std(look.trouser, { roughness: 0.85 });
+    const legs = this.legs = new THREE.Group(); f.add(legs); // masquées quand le personnage réaliste (qui a ses jambes) est affiché
     for (const s of [-1, 1]) {
-      mesh(new THREE.CapsuleGeometry(0.075, 0.34, 4, 10), trouser, f, s * 0.1, 0.55, 0.2).rotation.x = Math.PI / 2;
-      mesh(new THREE.CapsuleGeometry(0.06, 0.36, 4, 10), trouser, f, s * 0.1, 0.27, 0.42);
-      mesh(new THREE.BoxGeometry(0.09, 0.06, 0.24), dark, f, s * 0.1, 0.03, 0.48);
+      mesh(new THREE.CapsuleGeometry(0.075, 0.34, 4, 10), trouser, legs, s * 0.1, 0.55, 0.2).rotation.x = Math.PI / 2;
+      mesh(new THREE.CapsuleGeometry(0.06, 0.36, 4, 10), trouser, legs, s * 0.1, 0.27, 0.42);
+      mesh(new THREE.BoxGeometry(0.09, 0.06, 0.24), dark, legs, s * 0.1, 0.03, 0.48);
     }
     // Silhouette invisible au repos : elle ne sert qu'à projeter l'ombre du personnage dans le décor précalculé.
     const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -407,17 +409,22 @@ export class Studio {
       B: new Person('B', STAGE.people.B, { skin: 0xd9a47e, jacket: 0x24406e, shirt: 0xdfe7f2, trouser: 0x2a2c33, hair: 0x2b2622, lips: 0xa8685c, style: 'short', beard: true, glasses: true }),
     };
     for (const p of Object.values(this.people)) { scene.add(p.fixed); live.add(p.root); }
+    // personnages réalistes (bibliothèque Rocketbox) : chargés seulement si on les demande, voir setPeopleStyle
+    this.avatars = { A: new Avatar('A', STAGE.people.A, STAGE.desk.h + 0.025), B: new Avatar('B', STAGE.people.B, STAGE.desk.h + 0.025) };
+    for (const a of Object.values(this.avatars)) live.add(a.root);
+    this.real = false; this.wantReal = false; this.avatarsReady = false; this.avatarsLoad = null;
 
     // mêmes projecteurs dans les deux scènes ; seul le décor reçoit des ombres (calculées une fois)
     const lights = (target, shadows) => {
       target.add(new THREE.HemisphereLight(0xa9b8e0, 0x1a1a22, 0.55));
       // les personnages n'ont pas les reflets d'ambiance du décor : une lumière diffuse les remplace
-      if (!shadows) target.add(new THREE.AmbientLight(0xf0f2ff, 1.15));
+      if (!shadows) target.add(this.liveAmbient = new THREE.AmbientLight(0xf0f2ff, 1.15));
       const key = new THREE.DirectionalLight(0xfff0dd, 2.3); key.position.set(-3.2, 5.2, 5.5); key.target.position.set(0, 1, 0);
       const fill = new THREE.DirectionalLight(0xdfe8ff, 1.25); fill.position.set(3.6, 4.2, 5.0); fill.target.position.set(0, 1, 0);
       const rimL = new THREE.DirectionalLight(0x7fa8ff, 1.5); rimL.position.set(-3, 4.5, -3.5); rimL.target.position.set(0, 1.1, 0);
       const rimR = new THREE.DirectionalLight(0xc59bff, 1.5); rimR.position.set(3, 4.5, -3.5); rimR.target.position.set(0, 1.1, 0);
       for (const l of [key, fill, rimL, rimR]) { target.add(l, l.target); l.layers.enableAll(); }
+      if (!shadows) this.liveKey = key;
       if (shadows) {
         key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
         Object.assign(key.shadow.camera, { left: -3.5, right: 3.5, top: 3, bottom: -1.5, near: 1, far: 16 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.radius = 4;
@@ -469,6 +476,7 @@ export class Studio {
     for (const v of Object.values(this.views)) { v.rt.depthTexture.dispose(); v.rt.dispose(); }
     this.views = {};
     if (this.hdrDraft) { this.hdrDraft.dispose(); this.hdrDraft = null; }
+    for (const a of Object.values(this.avatars)) a.releaseGpu(); // pendant le football, les personnages du plateau ne gardent rien sur la carte graphique
   }
 
   setShadows() { /* conservé pour compatibilité : les ombres sont désormais précalculées avec le décor */ }
@@ -508,6 +516,34 @@ export class Studio {
     return key;
   }
 
+  // style des personnages : 'real' (avatars Rocketbox) ou 'simple' (personnages stylisés, les plus légers).
+  // Les avatars ne sont téléchargés qu'à la première demande ; en attendant, ou si leur chargement échoue,
+  // les personnages stylisés restent à l'image. Renvoie une promesse tenue quand l'image est à jour.
+  setPeopleStyle(style) {
+    this.wantReal = style === 'real';
+    if (this.wantReal && !this.avatarsLoad) {
+      this.avatarsLoad = Promise.all(Object.values(this.avatars).map((a) => a.load())).then(
+        () => { this.avatarsReady = true; this.applyPeople(); },
+        (e) => { console.warn('Personnages réalistes indisponibles, personnages stylisés conservés :', e && e.message); });
+    }
+    this.applyPeople();
+    return this.wantReal ? this.avatarsLoad : Promise.resolve();
+  }
+
+  applyPeople() {
+    const real = this.wantReal && this.avatarsReady;
+    if (real === this.real) return;
+    this.real = real;
+    for (const k of ['A', 'B']) { this.people[k].root.visible = !real; this.people[k].legs.visible = !real; this.avatars[k].root.visible = real; }
+    // visages réalistes : moins de lumière diffuse et un projecteur principal plus marqué, pour donner du modelé
+    this.liveAmbient.intensity = real ? 0.72 : 1.15; this.liveKey.intensity = real ? 2.9 : 2.3;
+    // les jambes stylisées font partie du décor précalculé : il faut le refaire pour chaque caméra
+    this.rev++; this.lastMove = -1e9; for (const v of Object.values(this.views)) v.key = null;
+  }
+
+  // les personnages à l'image en ce moment
+  actors() { return this.real ? this.avatars : this.people; }
+
   setScenario(sc) {
     this.scenario = sc;
     this.lines = sc ? sc.items.filter((i) => i.type === 'line') : [];
@@ -524,8 +560,9 @@ export class Studio {
       for (const l of this.lines) { if (t >= l.start - 0.25 && t < l.start + l.dur + 0.15) { cur = l; break; } }
       for (const m of this.medias) if (t >= m.start && t < m.start + m.dur) inMedia = true;
     }
+    const actors = this.actors();
     for (const key of ['A', 'B']) {
-      const p = this.people[key], other = this.people[key === 'A' ? 'B' : 'A'];
+      const p = actors[key], other = actors[key === 'A' ? 'B' : 'A'];
       const tgt = key === 'A' ? this._lookA : this._lookB;
       let speak = 0, speaking = false, mode = 'idle';
       if (cur) {
@@ -547,7 +584,10 @@ export class Studio {
   peopleRects(cam, w, h) {
     const m = this._pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), v = this._c4, rects = [];
     // boîtes englobantes autour de chaque personne (mètres, repère du plateau) : [dx, y0, y1, z0, z1]
-    const BOXES = [[0.27, 1.08, 1.52, -0.28, 0.3], [0.52, 0.5, 1.24, -0.32, 0.72]];
+    // (personnages réalistes : un peu plus grands. Leurs jambes, sous la table, ne bougent jamais : elles sont
+    // dessinées avec l'image complète qui suit chaque précalcul du décor, puis laissées telles quelles.)
+    const BOXES = this.real ? [[0.3, 1.02, 1.62, -0.32, 0.36], [0.58, 0.62, 1.3, -0.38, 0.72]]
+      : [[0.27, 1.08, 1.52, -0.28, 0.3], [0.52, 0.5, 1.24, -0.32, 0.72]];
     for (const p of Object.values(this.people)) for (const [dx, ya, yb, za, zb] of BOXES) {
       let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9, behind = 0;
       for (let k = 0; k < 8; k++) {
@@ -636,6 +676,10 @@ export class Studio {
       else if (now - v.lastDraft > 200) v = this.bake(renderer, camId, w, h, true);
     } else if (v.draft && now - this.lastMove >= 300) v = this.bake(renderer, camId, w, h, false);
 
+    if (this.real) { // un personnage hors du champ de cette caméra n'est pas envoyé à la carte graphique
+      this._frustum.setFromProjectionMatrix(this._pm.multiplyMatrices(v.cam.projectionMatrix, v.cam.matrixWorldInverse));
+      for (const a of Object.values(this.avatars)) a.root.visible = this._frustum.intersectsBox(a.box);
+    }
     this.quad.material = this.blitMat;
     this.blitMat.uniforms.tColor.value = v.rt.texture; this.blitMat.uniforms.tDepth.value = v.rt.depthTexture;
     const z = v.zones, clip = partial && !v.fresh && !z.full;

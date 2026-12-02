@@ -19,3 +19,7 @@ Scripte (version 1.7) : annonces des décomptes, voix « Nora » (Eleven v4 via 
 `content/higgsfield/annonces/`, textes dans `content/annonces/phrases.json`. `python3 content/annonces/build_annonces.py`
 les prépare dans `web/annonces/` (mp3 mono, -16 LUFS, décompte découpé chiffre par chiffre) : ce dossier est embarqué
 dans l'exécutable. Calcul des instants : `websrc/annonces.js` (`node tools/test_annonces.mjs`).
+
+Personnages réalistes (version 1.8) : avatars de la bibliothèque Microsoft Rocketbox (licence MIT), convertis par
+`node content/avatars/build_avatars.js` en `web/avatars/` (voir `content/avatars/SOURCES.md`). Animation : `websrc/avatar.js`.
+Garde-fous : `node tools/check_plateau.js` (simulateur lancé) et `node tools/test_repli.js`.
