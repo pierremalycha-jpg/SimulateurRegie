@@ -70,3 +70,20 @@ python gen_voices.py scenario_etoiles.json ../build/medias plateau           # v
 ```
 (sans fichier dans `voix/`, la réplique est refaite avec Piper.) Attention : `gen_clips_audio.py` réécrit aussi
 `work/GENERIQUE.wav` et `work/PUB.wav` (anciens sons dessinés, plus utilisés pour les clips livrés).
+
+## Commentaires du football (version 1.6) — Eleven v4 via Higgsfield
+
+57 phrases dans `commentaire/` (un mp3 par phrase, tel que téléchargé), texte et type d'action dans
+`content/commentaire/phrases.json`. `python3 content/commentaire/build_commentaire.py` les prépare pour CasparCG
+(`build/medias/COMMENTAIRE/*.wav`, silences coupés, -17 LUFS, et `commentaire.json` avec les durées, lu par le simulateur).
+
+| Rôle | Voix Higgsfield (préréglage) | Phrases |
+|---|---|---|
+| Commentateur (actions) | « Andre » `f1e8226e-2248-4d5f-b43c-0a79e9949dbf` | entrée, coup d'envoi, buts, arrêts, occasions, fautes, cartons, penalty, corners, hors-jeu, remplacements, fin |
+| Consultant | « Julian » `95429266-c0ac-4137-a209-63b8812b0f23` | alignement, ralentis, résultat, phrases d'ambiance |
+
+Modèle `elevenlabs_v4`, réglages par défaut (≈ 0,3 à 0,9 crédit la phrase, ≈ 30 crédits en tout avec les essais).
+« Andre » a été choisi parmi 5 voix masculines sur la même phrase (seule voix dont Whisper « small » reconnaît « But ! »).
+Le cri « BUUUT ! » était souvent compris « Bot » ou « Butte » : les phrases de but sont écrites « Buuuuut ! »,
+« Il y a but ! » ou « Et c'est le but ! ». Contrôle par Whisper de chaque phrase : les écarts restants sont l'accent
+(« Cue de sifflet », « corneur ») et les noms d'équipes écrits en minuscules.

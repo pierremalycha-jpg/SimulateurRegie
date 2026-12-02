@@ -26,7 +26,11 @@ const (
 	boxDepth = 16.5  // surface de réparation
 	boxHW    = 20.16 // demi-largeur de la surface
 	simDT    = 0.1   // pas de simulation et d'échantillonnage (10 par seconde)
-	footPre  = 12.0  // avant-match (s) : coup d'envoi à t = 12 s
+	footPre  = 66.0  // avant-match (s) : entrée des joueurs, alignement, puis coup d'envoi à t = 66 s
+	walkOut  = 4.0   // les arbitres sortent du tunnel
+	lineupT  = 37.0  // tout le monde est aligné face aux caméras
+	disperse = 48.0  // fin de l'alignement : chacun rejoint sa place pour le coup d'envoi
+	tunnelZ  = 40.5  // sortie du tunnel (côté tribune principale, au milieu)
 	footPost = 10.0  // après le coup de sifflet final
 	footID   = "FOOT"
 	trackHid = -32768 // valeur sentinelle : personne hors champ (sur le banc)
@@ -110,6 +114,8 @@ type FootEvent struct {
 type Replay struct {
 	Start float64 `json:"start"`
 	Dur   float64 `json:"dur"`
+	Hold0 float64 `json:"hold0"` // image figée au début (le temps de l'enchaînement au mélangeur)
+	Hold1 float64 `json:"hold1"` // image figée à la fin
 	Src0  float64 `json:"src0"`
 	Rate  float64 `json:"rate"`
 	K     string  `json:"k"`     // goal | foul | chance | offside
@@ -139,6 +145,8 @@ type Seat struct {
 type Match struct {
 	Seed    int64        `json:"seed"`
 	Pre     float64      `json:"pre"`
+	LineupT float64      `json:"lineup"`   // début de l'alignement face aux caméras
+	Disp    float64      `json:"disperse"` // fin de l'alignement
 	Length  float64      `json:"length"`
 	End     float64      `json:"end"` // coup de sifflet final (temps d'émission)
 	Dur     float64      `json:"dur"`
@@ -155,6 +163,7 @@ type Match struct {
 	Events  []FootEvent  `json:"events"`
 	Replays []Replay     `json:"replays"`
 	Cam4    []Cue        `json:"cam4"`
+	Calls   []Call       `json:"calls"` // commentaires (vide si le dossier medias/COMMENTAIRE manque)
 	Score   [2]int       `json:"score"`
 	Tries   int          `json:"tries"`
 
@@ -402,7 +411,7 @@ var debugHook func(s *sim)
 
 func simulate(seed int64, length float64, try int) *Match {
 	r := rand.New(rand.NewSource(seed))
-	m := &Match{Pre: footPre, Length: length, Hz: int(math.Round(1 / simDT)), Teams: footTeams}
+	m := &Match{Pre: footPre, LineupT: lineupT, Disp: disperse, Length: length, Hz: int(math.Round(1 / simDT)), Teams: footTeams}
 	m.End = m.Pre + length
 	m.Dur = m.End + footPost
 	s := &sim{r: r, m: m, end: m.End, owner: -1, holder: -1, recv: -1, phase: "pre", poss: -1}
@@ -426,13 +435,17 @@ func simulate(seed int64, length float64, try int) *Match {
 	if length < 300 { // match court : un seul remplacement, au hasard
 		s.subAt[r.Intn(2)] = 1e9
 	}
-	// placement initial : positions de coup d'envoi
+	// placement initial : joueurs et arbitres dans le tunnel (invisibles), entraîneurs et remplaçant dehors
 	s.kickoffTargets(s.koTeam)
 	for i := 0; i < n; i++ {
 		s.pos[i] = s.tgt[i]
+		if i <= pARFar {
+			s.pos[i] = vec{0, tunnelZ + 1}
+			s.hidden[i] = true
+		}
 	}
-	s.ball = vec{}
-	s.ballY = 0.11
+	s.ball = vec{0, 10}
+	s.ballY = -1
 	// marge : le coup de sifflet final attend la fin d'un arrêt de jeu en cours
 	s.frames = int(math.Ceil((m.Dur+45)/simDT)) + 1
 	s.trX, s.trZ = make([][]float64, n), make([][]float64, n)
@@ -548,6 +561,7 @@ func (s *sim) step() {
 	}
 	switch s.phase {
 	case "pre":
+		s.preMatch()
 		if s.t >= s.m.Pre-1e-9 {
 			st := s.startKickoff(s.koTeam, true)
 			st.until = s.t
@@ -1506,7 +1520,7 @@ func (s *sim) targets() {
 	}
 	switch s.phase {
 	case "pre":
-		s.kickoffTargets(s.koTeam)
+		s.preTargets()
 	case "play":
 		s.playTargets(b)
 	case "stop":
@@ -1517,7 +1531,9 @@ func (s *sim) targets() {
 			s.spd[i] = 1.2
 		}
 	}
-	s.officials(b)
+	if s.phase != "pre" || s.t >= disperse {
+		s.officials(b)
+	}
 	// sortie d'un joueur remplacé, entrée du remplaçant
 	for k := 0; k < 2; k++ {
 		in := pSubH + k
@@ -1550,6 +1566,104 @@ func (s *sim) targets() {
 		cx := -dirOf(k) * 10
 		s.tgt[c] = vec{cx + clamp((b.X-cx)*0.08, -2.5, 2.5) + math.Sin(s.t*0.17+float64(k)*2)*1.2, pitchHW + 3.0 + math.Sin(s.t*0.11+float64(k))*0.4}
 		s.spd[c] = 1.1
+	}
+}
+
+// ---------- avant-match : entrée des joueurs et alignement ----------
+
+// emerge : instant où la personne i sort du tunnel. Arbitres d'abord, puis les joueurs deux par deux
+// (une colonne par équipe), gardiens en tête.
+func emerge(i int) float64 {
+	switch {
+	case i == pRef:
+		return walkOut
+	case i == pARNear || i == pARFar:
+		return walkOut + 0.6
+	case i < 22:
+		return walkOut + 2.2 + float64(i%11)*1.1
+	}
+	return 0
+}
+
+// lineupSpot : place de la personne i dans l'alignement, face à la tribune principale (z = 4)
+func lineupSpot(i int) vec {
+	switch {
+	case i == pRef:
+		return vec{0, 4}
+	case i == pARNear:
+		return vec{-1.1, 4}
+	case i == pARFar:
+		return vec{1.1, 4}
+	case i < 11:
+		return vec{-2.3 - float64(i)*1.05, 4}
+	}
+	return vec{2.3 + float64(i-11)*1.05, 4}
+}
+
+func (s *sim) preMatch() {
+	for i := 0; i <= pARFar; i++ {
+		if s.hidden[i] && s.t >= emerge(i) {
+			s.hidden[i] = false
+			side := -0.9
+			if teamOf(i) == 1 || i == pARFar {
+				side = 0.9
+			}
+			if i == pRef {
+				side = 0
+			}
+			s.pos[i], s.vel[i] = vec{side, tunnelZ + 3.5}, vec{0, -1.3} // apparaît au fond du tunnel
+		}
+	}
+	// le ballon (invisible) sert de repère aux cadreurs : le groupe qui avance, puis un travelling le long
+	// de l'alignement, puis le rond central où l'arbitre le pose
+	switch {
+	case s.t < lineupT:
+		var c vec
+		n := 0.0
+		for i := 0; i <= pARFar; i++ {
+			if !s.hidden[i] {
+				c, n = c.add(s.pos[i]), n+1
+			}
+		}
+		if n > 0 {
+			s.ball = c.mul(1 / n)
+		}
+		s.ballY = -1
+	case s.t < disperse:
+		u := (s.t - lineupT) / (disperse - lineupT)
+		s.ball, s.ballY = vec{-13 + 26*u, 4}, -1
+	default:
+		s.ball, s.ballY = vec{}, 0.11
+	}
+	if s.t >= walkOut-0.1 && s.t < walkOut {
+		s.ev("walkout", -1, -1, -1, vec{0, tunnelZ}, "Entrée des joueurs", true)
+	}
+	if s.t >= lineupT-0.1 && s.t < lineupT {
+		s.ev("lineup", -1, -1, -1, vec{0, 4}, footTeams[0].Name+" — "+footTeams[1].Name, true)
+	}
+}
+
+func (s *sim) preTargets() {
+	if s.t >= disperse {
+		s.kickoffTargets(s.koTeam)
+		for i := 0; i <= pARFar; i++ {
+			s.spd[i] = 3.6
+		}
+		s.tgt[pRef], s.tgt[pARNear], s.tgt[pARFar] = vec{-3, 6}, vec{-20, pitchHW + 0.8}, vec{20, -pitchHW - 0.8}
+		return
+	}
+	s.kickoffTargets(s.koTeam) // entraîneurs et remplaçants
+	for i := 0; i <= pARFar; i++ {
+		spot := lineupSpot(i)
+		p := s.pos[i]
+		// on sort du tunnel en ligne droite avant de rejoindre sa place
+		switch {
+		case p.Z > 39: // dans le tunnel : tout droit
+			spot = vec{p.X, 34}
+		case p.Z > 30:
+			spot = vec{p.X*0.3 + spot.X*0.7, 24}
+		}
+		s.tgt[i], s.spd[i] = spot, 2.0
 	}
 }
 
@@ -1928,17 +2042,19 @@ func (m *Match) buildReplays() {
 		if restart == 0 {
 			continue
 		}
-		rate := 0.5
+		// pas de volet : la CAM 3 coupe franc sur le ralenti ; une seconde d'image figée au début et à la fin
+		// laisse aux élèves le temps de faire leur transition au mélangeur
+		rate, hold0, hold1 := 0.5, 1.0, 1.0
 		start := math.Max(e.T+delay, busyUntil+1.5)
-		dur := (before + after) / rate
+		dur := hold0 + (before+after)/rate + hold1
 		if start+dur > restart-1.0 {
 			dur = restart - 1.0 - start
-			if dur < 5 {
+			if dur < 6 {
 				continue
 			}
 		}
 		side := math.Copysign(1, e.X)
-		m.Replays = append(m.Replays, Replay{Start: round2(start), Dur: round2(dur), Src0: round2(e.T - before), Rate: rate, K: k, Angle: angle, Side: side, Who: e.Who, Title: title})
+		m.Replays = append(m.Replays, Replay{Start: round2(start), Dur: round2(dur), Hold0: hold0, Hold1: hold1, Src0: round2(e.T - before), Rate: rate, K: k, Angle: angle, Side: side, Who: e.Who, Title: title})
 		busyUntil = start + dur
 	}
 }
@@ -1964,6 +2080,9 @@ func (m *Match) buildCam4() {
 	w := func(t0, t1 float64, who int, fh float64, what string) {
 		evs = append(evs, win{t0, t1, Cue{Who: who, FH: fh, What: what}})
 	}
+	evs = append(evs, win{walkOut - 1, m.LineupT - 3, Cue{Who: -1, X: 0, Z: tunnelZ, FH: 2.8, What: "Entrée des joueurs"}})
+	w(m.LineupT-3, m.LineupT+5, pCoachH, 1.3, "Entraîneur "+m.Teams[0].Short)
+	w(m.LineupT+5, m.Disp+2, pCoachA, 1.3, "Entraîneur "+m.Teams[1].Short)
 	for _, e := range m.Events {
 		switch e.K {
 		case "goal":

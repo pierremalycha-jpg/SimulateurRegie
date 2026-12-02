@@ -28,17 +28,24 @@ func (a *App) footMinutes() int {
 
 func (a *App) footAutoDraw() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.cfg.FootAutoDraw }
 
+func (a *App) footCommentary() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.cfg.FootCommentary }
+
 // footScenario tire un match (graine s.footSeed) et l'habille en scénario.
 func (s *Show) footScenario() *Scenario {
 	min := s.app.footMinutes()
 	m := GenerateMatch(s.footSeed, float64(min)*60)
+	m.Calls = buildCommentary(m, s.comm)
 	s.footRev++
 	t := footTeams
 	sc := &Scenario{ID: footID, Kind: "foot", Rev: s.footRev, Foot: m, Show: "PLEIN CADRE SPORT", Duration: m.Dur, Items: []Item{},
 		Title: fmt.Sprintf("Football — %s / %s (match tiré au sort, %d min)", t[0].Name, t[1].Name, min)}
 	sc.Sections = []Section{
-		{Kind: "wait", Title: "Avant-match", Source: "CAM 1 · CAM 4", Start: 0, Dur: m.Pre,
-			Notes: "Les équipes sont en place. Plan large (CAM 1), entraîneurs au bord du terrain (CAM 4). Coup d'envoi au coup de sifflet."},
+		{Kind: "wait", Title: "Entrée des joueurs", Source: "CAM 4 · CAM 1 · CAM 2", Start: 0, Dur: m.LineupT,
+			Notes: "Les arbitres puis les deux équipes sortent du tunnel. CAM 4 à la sortie du tunnel, CAM 1 et CAM 2 suivent le groupe qui avance."},
+		{Kind: "wait", Title: "Alignement des équipes", Source: "CAM 2 (travelling) · CAM 1 · CAM 4", Start: m.LineupT, Dur: m.Disp - m.LineupT,
+			Notes: "Les joueurs, alignés face aux caméras, saluent le public ; bandeau des deux équipes. La CAM 2 passe le long de la ligne ; entraîneurs en CAM 4."},
+		{Kind: "wait", Title: "Mise en place", Source: "CAM 1", Start: m.Disp, Dur: m.Pre - m.Disp,
+			Notes: "Chacun rejoint sa place. Plan large pour le coup d'envoi, au coup de sifflet."},
 		{Kind: "foot", Title: "Match", Source: "CAM 1 / CAM 2 · ralentis CAM 3 · banc CAM 4", Start: m.Pre, Dur: m.End - m.Pre,
 			Notes: "Le jeu au plan large (CAM 1), les duels et le porteur du ballon en plan serré (CAM 2). Les ralentis passent sur la CAM 3 après les buts, les fautes et les grosses occasions. Réactions des bancs et des joueurs près de la ligne : CAM 4. Les actions sont tirées au sort : rien n'est prévisible."},
 		{Kind: "wait", Title: "Coup de sifflet final", Source: "CAM 4 puis CAM 1", Start: m.End, Dur: m.Dur - m.End,
@@ -49,8 +56,13 @@ func (s *Show) footScenario() *Scenario {
 }
 
 // footSounds : coups de sifflet de l'arbitre, clameur des buts, « oh ! » des occasions.
-func footSounds(m *Match) []event {
+func footSounds(m *Match, commentary bool) []event {
 	var ev []event
+	if commentary {
+		for _, c := range m.Calls {
+			ev = append(ev, event{t: c.T, kind: "sound", clip: "COMMENTAIRE/" + c.ID, layer: 24})
+		}
+	}
 	for _, a := range m.Acts {
 		if a.Who == pRef && a.K == "whistle" {
 			clip := "FOOT/SIFFLET"
@@ -64,6 +76,10 @@ func footSounds(m *Match) []event {
 		switch {
 		case e.K == "goal":
 			ev = append(ev, event{t: e.T, kind: "sound", clip: "FOOT/BUT", layer: 23})
+		case e.K == "walkout":
+			ev = append(ev, event{t: e.T + 1.2, kind: "sound", clip: "FOOT/APPLAUDISSEMENTS", layer: 23})
+		case e.K == "end":
+			ev = append(ev, event{t: e.T + 1.5, kind: "sound", clip: "FOOT/APPLAUDISSEMENTS", layer: 23})
 		case (e.K == "wide" || e.K == "save") && e.Big:
 			t := e.T
 			if e.K == "wide" {
@@ -96,6 +112,7 @@ func ensureFootMedia(medias string) {
 	gen("SIFFLET_FIN", func() ([]float64, []float64) { return whistle([][2]float64{{0, 0.38}, {0.55, 0.38}, {1.15, 1.3}}) })
 	gen("BUT", goalRoar)
 	gen("OOH", oohSound)
+	gen("APPLAUDISSEMENTS", applause)
 }
 
 const sr = 48000
@@ -262,6 +279,31 @@ func goalRoar() ([]float64, []float64) {
 	return l, r
 }
 
+// applaudissements (entrée des joueurs, fin du match) : des milliers de claquements brefs
+func applause() ([]float64, []float64) {
+	rnd := rand.New(rand.NewSource(17))
+	const secs = 9.0
+	n := int(secs * sr)
+	l, r := make([]float64, n), make([]float64, n)
+	for k := 0; k < 4200; k++ {
+		at := rnd.Float64() * (secs - 0.1)
+		env := math.Min(1, at/0.8) * math.Min(1, (secs-at)/3.5) // monte, tient, s'éteint
+		if rnd.Float64() > env {
+			continue
+		}
+		hp := lowpass(700 + rnd.Float64()*1500)
+		pan, amp := rnd.Float64(), 0.4+rnd.Float64()*0.6
+		i0 := int(at * sr)
+		for i := 0; i < int(0.012*sr) && i0+i < n; i++ {
+			y := hp.hp(rnd.Float64()*2-1) * amp * math.Exp(-float64(i)/(0.0025*sr))
+			l[i0+i] += y * (1 - pan)
+			r[i0+i] += y * pan
+		}
+	}
+	normalize(l, r, -20)
+	return l, r
+}
+
 // « oh ! » d'une occasion manquée
 func oohSound() ([]float64, []float64) {
 	rnd := rand.New(rand.NewSource(5))
@@ -316,7 +358,8 @@ func (a *App) footState() map[string]any {
 	a.mu.Lock()
 	c := a.cfg
 	a.mu.Unlock()
-	st := map[string]any{"minutes": c.FootMinutes, "autodraw": c.FootAutoDraw, "hud": c.FootHud, "detail": c.FootDetail, "cams": footCams}
+	st := map[string]any{"minutes": c.FootMinutes, "autodraw": c.FootAutoDraw, "hud": c.FootHud, "detail": c.FootDetail, "cams": footCams,
+		"commentary": c.FootCommentary, "commentary_ready": len(a.show.comm) > 0}
 	if m := a.show.FootMatch(); m != nil {
 		st["seed"] = m.Seed
 		st["score"] = m.Score // score final (pour l'enseignant uniquement, jamais affiché à l'antenne)

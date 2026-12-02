@@ -54,7 +54,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const live3d = state && state.caspar.state === 'ready'; // CasparCG calcule déjà les caméras : on ménage la carte graphique
   // l'agent « Ressources » peut espacer les aperçus si le PC est chargé
-  const every = live3d ? ((state.agents && state.agents.ui_preview_ms) || 100) : foot ? 50 : 38;
+  // football : 4 aperçus de stade complets ; on les espace davantage quand CasparCG calcule déjà les sorties
+  const every = live3d ? Math.max(foot ? 150 : 100, (state.agents && state.agents.ui_preview_ms) || 100) : foot ? 60 : 38;
   if (now - lastDraw < every) return; lastDraw = now;
   const st = state ? showTime(state) : { t: 0, live: false };
   if (foot && fstadium && fstadium.md) {
@@ -422,7 +423,7 @@ $('#btnPrint').addEventListener('click', (e) => {
     const tb = el('table', {}, el('tr', {}, ...['N°', 'Début', 'Séquence', 'Source', 'Indications'].map((h) => el('th', { text: h }))));
     scenario.sections.forEach((s, i) => tb.append(el('tr', {}, el('td', { text: i + 1 }), el('td', { text: mmss(s.start) }), el('td', { text: s.title }), el('td', { text: s.source }), el('td', { text: s.notes }))));
     const cams = el('table', {}, el('tr', {}, el('th', { text: 'Caméra' }), el('th', { text: 'Rôle' })),
-      ...[['CAM 1 (sortie 1)', 'Plan large depuis la tribune principale : le jeu.'], ['CAM 2 (sortie 2)', 'Plan serré sur le ballon, puis sur le buteur.'], ['CAM 3 (sortie 3)', 'Ralentis : buts, fautes, hors-jeu, grosses occasions (« RALENTI » à l\'image, volet d\'entrée et de sortie). Entre deux ralentis : plan au bord du terrain.'], ['CAM 4 (sortie 4)', 'Bord terrain / bancs : entraîneurs, remplaçants, joueur à terre, tireur de corner, joie du buteur.']].map(([a, b]) => el('tr', {}, el('td', { class: 'who', text: a }), el('td', { text: b }))));
+      ...[['CAM 1 (sortie 1)', 'Plan large depuis la tribune principale : le jeu.'], ['CAM 2 (sortie 2)', 'Plan serré sur le ballon, puis sur le buteur.'], ['CAM 3 (sortie 3)', 'Ralentis : buts, fautes, hors-jeu, grosses occasions (« RALENTI » à l\'image, sans volet : la transition se fait au mélangeur ; 1 s d\'image figée au début et à la fin). Entre deux ralentis : plan au bord du terrain.'], ['CAM 4 (sortie 4)', 'Bord terrain / bancs : entraîneurs, remplaçants, joueur à terre, tireur de corner, joie du buteur.']].map(([a, b]) => el('tr', {}, el('td', { class: 'who', text: a }), el('td', { text: b }))));
     a.append(tb, el('h1', { text: 'Les caméras' }), cams, el('p', { text: 'Le match est tiré au sort : les actions (buts, fautes, cartons, corners, remplacements…) ne sont pas connues à l\'avance. Score et chrono sont incrustés sur les 4 caméras.' }));
     window.print(); return;
   }
@@ -457,11 +458,16 @@ $('#btnNewMatch').addEventListener('click', () => post('/api/foot', { action: 'n
 $('#footMinutes').addEventListener('change', (e) => post('/api/foot', { minutes: +e.target.value }));
 $('#ckAutoDraw').addEventListener('change', (e) => post('/api/foot', { autodraw: e.target.checked }));
 $('#ckHud').addEventListener('change', (e) => post('/api/foot', { hud: e.target.checked }));
+$('#ckComm').addEventListener('change', (e) => post('/api/foot', { commentary: e.target.checked }));
 
+let lastComm = null;
 function drawFootPanel(s) {
   const f = s.foot; if (!f) return;
   if (document.activeElement !== $('#footMinutes')) $('#footMinutes').value = String(f.minutes);
   $('#ckAutoDraw').checked = !!f.autodraw; $('#ckHud').checked = f.hud !== false;
+  $('#ckComm').checked = f.commentary !== false; $('#ckComm').disabled = !f.commentary_ready;
+  $('#commMissing').hidden = !!f.commentary_ready;
+  if (foot && fstadium && fstadium.md && f.commentary !== lastComm) { lastComm = f.commentary; buildFootSounds(); }
   if (foot && f.seed) $('#matchInfo').textContent = `Match n° ${f.seed} — ${f.minutes} min de jeu. Les actions sont tirées au sort${f.autodraw ? ' ; un nouveau match est tiré à chaque remise à zéro' : ''}.`;
 }
 
@@ -517,7 +523,7 @@ function drawPitchMap(t) {
 
 // ---------- conducteur et fil du match ----------
 let feedKey = '';
-const FEEDK = { goal: 'goal', penalty: 'penalty', yellow: 'yellow', sub: 'sub', offside: 'offside', foul: 'foul', save: 'save', wide: 'wide', corner: 'corner', kickoff: 'kickoff', end: 'end' };
+const FEEDK = { walkout: 'walkout', lineup: 'lineup', goal: 'goal', penalty: 'penalty', yellow: 'yellow', sub: 'sub', offside: 'offside', foul: 'foul', save: 'save', wide: 'wide', corner: 'corner', kickoff: 'kickoff', end: 'end' };
 function buildFootConducteur() {
   const box = $('#cond'); box.textContent = '';
   const segs = $('#barSegs'); segs.textContent = '';
@@ -558,7 +564,10 @@ function tickFoot(st) {
   const who = $('#nowWho'), text = $('#nowText'), next = $('#nextMedia');
   const h = hudModel(md, t);
   if (!active) { who.textContent = 'Avant-match'; text.textContent = 'Les caméras tournent : vous pouvez vérifier vos sources. Le match n\'est connu de personne.'; }
-  else if (t < m.pre) { who.textContent = 'Avant-match'; text.textContent = `Coup d'envoi dans ${Math.max(0, Math.ceil(m.pre - t))} s`; }
+  else if (t < m.pre) {
+    who.textContent = t < m.lineup ? 'Entrée des joueurs' : t < m.disperse ? 'Alignement des équipes' : 'Avant-match';
+    text.textContent = `Coup d'envoi dans ${mmss(Math.max(0, Math.ceil(m.pre - t)))}`;
+  }
   else {
     who.textContent = `${h.ended ? 'Fin du match' : 'Match ' + h.clock} — ${m.teams[0].short} ${h.score[0]}-${h.score[1]} ${m.teams[1].short}`;
     const last = md.events.filter((e) => e.big && e.t <= t && t - e.t < 12).pop();
@@ -570,6 +579,9 @@ function tickFoot(st) {
     if (cur) { next.className = 'next replay'; next.textContent = `${cur.title} à l'antenne sur la CAM 3 — retour au direct dans ${Math.max(0, Math.ceil(cur.start + cur.dur - t))} s`; }
     else if (up) { next.className = 'next soon'; next.textContent = `Ralenti prêt sur la CAM 3 : il part dans ${Math.ceil(up.start - t)} s`; }
   }
+  // commentaire en cours (sous-titre pour l'enseignant)
+  const cm = active && (state.foot ? state.foot.commentary !== false : true) ? (m.calls || []).find((c) => t >= c.t && t < c.t + c.d + 0.4) : null;
+  $('#nowComm').textContent = cm ? '🎙 ' + cm.text : '';
   footAudio(st, t);
 }
 
@@ -578,7 +590,11 @@ let fSounds = [], fSoundT = -1, amb = null;
 function buildFootSounds() {
   const m = fstadium.md.m; fSounds = [];
   for (const a of m.acts) if (a.k === 'whistle' && m.people[a.w] && m.people[a.w].role === 'ref') fSounds.push({ t: a.t, f: a.d > 1.5 ? 'SIFFLET_FIN' : 'SIFFLET' });
-  for (const e of m.events) { if (e.k === 'goal') fSounds.push({ t: e.t, f: 'BUT' }); else if ((e.k === 'wide' || e.k === 'save') && e.big) fSounds.push({ t: e.t + (e.k === 'wide' ? 0.9 : 0), f: 'OOH' }); }
+  for (const e of m.events) {
+    if (e.k === 'goal') fSounds.push({ t: e.t, f: 'BUT' }); else if ((e.k === 'wide' || e.k === 'save') && e.big) fSounds.push({ t: e.t + (e.k === 'wide' ? 0.9 : 0), f: 'OOH' });
+    else if (e.k === 'walkout') fSounds.push({ t: e.t + 1.2, f: 'APPLAUDISSEMENTS' }); else if (e.k === 'end') fSounds.push({ t: e.t + 1.5, f: 'APPLAUDISSEMENTS' });
+  }
+  if (!state.foot || state.foot.commentary !== false) for (const c of m.calls || []) fSounds.push({ t: c.t, path: `/medias/COMMENTAIRE/${c.id}.wav` });
   fSounds.sort((a, b) => a.t - b.t); fSoundT = -1;
 }
 function stopFootAudio() { if (amb) { amb.pause(); amb = null; } }
@@ -586,7 +602,7 @@ function footAudio(st, t) {
   const want = (listen === null ? state.caspar.state !== 'ready' : listen) && st.live;
   if (!want) { stopFootAudio(); fSoundT = t; return; }
   if (!amb) { amb = new Audio('/medias/FOOT/FOULE.wav'); amb.loop = true; amb.volume = 0.8; amb.play().catch(() => {}); }
-  if (fSoundT >= 0 && t > fSoundT) for (const s of fSounds) if (s.t > fSoundT && s.t <= t && t - s.t < 1) new Audio(`/medias/FOOT/${s.f}.wav`).play().catch(() => {});
+  if (fSoundT >= 0 && t > fSoundT) for (const s of fSounds) if (s.t > fSoundT && s.t <= t && t - s.t < 1) new Audio(s.path || `/medias/FOOT/${s.f}.wav`).play().catch(() => {});
   fSoundT = t;
 }
 

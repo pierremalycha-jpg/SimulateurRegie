@@ -46,6 +46,8 @@
             <label class="inline">Durée <select id="footMinutes"><option value="5">5 min</option><option value="8">8 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option></select></label></div>
           <label class="check"><input type="checkbox" id="ckAutoDraw"> Nouveau match à chaque remise à zéro (les élèves ne peuvent rien prévoir)</label>
           <label class="check"><input type="checkbox" id="ckHud"> Habillage incrusté sur les 4 caméras (score + chrono)</label>
+          <label class="check"><input type="checkbox" id="ckComm"> Commentaires du match (deux commentateurs, selon les actions)</label>
+          <p class="help small" id="commMissing" hidden>Commentaires indisponibles : le dossier « medias\COMMENTAIRE » manque (le copier depuis le zip).</p>
           <p class="help small">Les 4 caméras sont tenues par des cadreurs automatiques : CAM 1 plan large, CAM 2 plan serré sur l'action, CAM 3 ralentis (après les buts, fautes, grosses occasions ; « RALENTI » à l'image), CAM 4 bord terrain et bancs.</p>
         </div>
         <div id="plateauPanel">
@@ -87,6 +89,7 @@
         <div id="nowWho" class="who">Plateau en attente</div>
         <div id="nowText" class="text">Les caméras tournent : vous pouvez régler le plateau et vérifier vos sources.</div>
         <div id="nextMedia" class="next"></div>
+        <div id="nowComm" class="comm"></div>
       </div>
     </div>
 

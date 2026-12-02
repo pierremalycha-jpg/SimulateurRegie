@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "1.5"
+const version = "1.6"
 
 // ---------- configuration ----------
 
@@ -34,33 +34,34 @@ type Output struct {
 }
 
 type Config struct {
-	HTTPPort      int      `json:"http_port"`
-	Listen        string   `json:"listen"` // 127.0.0.1 (ce PC seulement) ou 0.0.0.0 (réseau)
-	AMCPPort      int      `json:"amcp_port"`
-	CasparDir     string   `json:"casparcg_dir"`
-	VideoMode     string   `json:"video_mode"`
-	Outputs       []Output `json:"outputs"`
-	EmbeddedAudio bool     `json:"embedded_audio"`
-	AudioOnCams   bool     `json:"audio_on_cameras"` // ancien réglage (jusqu'à la 1.2), remplacé par voice_output
-	VoiceOutput   string   `json:"voice_output"`     // sortie des voix : media (tout le son sur SDI 4) | cams | cam1
-	SystemAudio   bool     `json:"system_audio"`     // son sur la sortie audio Windows (canal caméra 1 + média)
-	ScreenPreview bool     `json:"screen_preview"`   // fenêtres d'aperçu CasparCG (test sans carte SDI)
-	AudioLeadMs   int      `json:"audio_lead_ms"`    // avance du son (ms) pour caler le synchronisme labial
-	OpenBrowser   bool     `json:"open_browser"`
-	EnableGPU     bool     `json:"enable_gpu"`
-	Quality       string   `json:"quality"`                 // auto | high | medium | low | minimal (rendu 3D des caméras)
-	AutoTier      int      `json:"auto_tier"`               // niveau trouvé par le réglage automatique (0 = le plus beau)
-	AutoSettled   bool     `json:"auto_settled"`            // un essai de remontée a déjà échoué : on n'en refait plus
-	BufferDepth   int      `json:"buffer_depth"`            // tampon de sortie DeckLink, en images
-	AngleBackend  string   `json:"angle_backend"`           // moteur graphique de CasparCG : "" (auto), d3d11, gl, d3d9
-	FootMinutes   int      `json:"foot_minutes"`            // football : durée de jeu du match tiré au sort
-	FootAutoDraw  bool     `json:"foot_new_match_on_reset"` // football : nouveau tirage à chaque remise à zéro
-	FootHud       bool     `json:"foot_scorebug"`           // football : score et chrono incrustés sur les 4 caméras
-	FootDetail    int      `json:"foot_detail"`             // football : niveau de détail du stade (agent « Ressources »)
-	Version       int      `json:"config_version"`          // sert à migrer les anciens fichiers config.json
+	HTTPPort       int      `json:"http_port"`
+	Listen         string   `json:"listen"` // 127.0.0.1 (ce PC seulement) ou 0.0.0.0 (réseau)
+	AMCPPort       int      `json:"amcp_port"`
+	CasparDir      string   `json:"casparcg_dir"`
+	VideoMode      string   `json:"video_mode"`
+	Outputs        []Output `json:"outputs"`
+	EmbeddedAudio  bool     `json:"embedded_audio"`
+	AudioOnCams    bool     `json:"audio_on_cameras"` // ancien réglage (jusqu'à la 1.2), remplacé par voice_output
+	VoiceOutput    string   `json:"voice_output"`     // sortie des voix : media (tout le son sur SDI 4) | cams | cam1
+	SystemAudio    bool     `json:"system_audio"`     // son sur la sortie audio Windows (canal caméra 1 + média)
+	ScreenPreview  bool     `json:"screen_preview"`   // fenêtres d'aperçu CasparCG (test sans carte SDI)
+	AudioLeadMs    int      `json:"audio_lead_ms"`    // avance du son (ms) pour caler le synchronisme labial
+	OpenBrowser    bool     `json:"open_browser"`
+	EnableGPU      bool     `json:"enable_gpu"`
+	Quality        string   `json:"quality"`                 // auto | high | medium | low | minimal (rendu 3D des caméras)
+	AutoTier       int      `json:"auto_tier"`               // niveau trouvé par le réglage automatique (0 = le plus beau)
+	AutoSettled    bool     `json:"auto_settled"`            // un essai de remontée a déjà échoué : on n'en refait plus
+	BufferDepth    int      `json:"buffer_depth"`            // tampon de sortie DeckLink, en images
+	AngleBackend   string   `json:"angle_backend"`           // moteur graphique de CasparCG : "" (auto), d3d11, gl, d3d9
+	FootMinutes    int      `json:"foot_minutes"`            // football : durée de jeu du match tiré au sort
+	FootAutoDraw   bool     `json:"foot_new_match_on_reset"` // football : nouveau tirage à chaque remise à zéro
+	FootHud        bool     `json:"foot_scorebug"`           // football : score et chrono incrustés sur les 4 caméras
+	FootDetail     int      `json:"foot_detail"`             // football : niveau de détail du stade (agent « Ressources »)
+	FootCommentary bool     `json:"foot_commentary"`         // football : commentaires audio (voix Higgsfield)
+	Version        int      `json:"config_version"`          // sert à migrer les anciens fichiers config.json
 }
 
-const configVersion = 5
+const configVersion = 6
 
 // migrateConfig met à niveau un config.json écrit par une version précédente.
 func migrateConfig(c *Config) bool {
@@ -81,7 +82,11 @@ func migrateConfig(c *Config) bool {
 		c.VoiceOutput = "media"
 	}
 	if c.Version < 5 {
-		c.FootMinutes, c.FootAutoDraw, c.FootHud, c.FootDetail = 8, true, true, 0
+		c.FootMinutes, c.FootAutoDraw, c.FootHud = 8, true, true
+	}
+	// v5 -> v6 : commentaires du match ; le stade repart au détail 1 (définition un peu réduite), plus léger
+	if c.Version < 6 {
+		c.FootCommentary, c.FootDetail = true, 1
 	}
 	c.Version = configVersion
 	return true
@@ -112,7 +117,7 @@ func defaultConfig() Config {
 		Outputs:       []Output{{"cam1", 1}, {"cam2", 3}, {"cam3", 2}, {"media", 4}},
 		EmbeddedAudio: true, VoiceOutput: "media", SystemAudio: false, ScreenPreview: false,
 		AudioLeadMs: 60, OpenBrowser: true, EnableGPU: true, Quality: "auto", AutoTier: defaultTier, BufferDepth: 6,
-		FootMinutes: 8, FootAutoDraw: true, FootHud: true, Version: configVersion,
+		FootMinutes: 8, FootAutoDraw: true, FootHud: true, FootCommentary: true, FootDetail: 1, Version: configVersion,
 	}
 }
 
@@ -403,7 +408,14 @@ func (a *App) routes() http.Handler {
 		if v, ok := b["hud"].(bool); ok {
 			a.cfg.FootHud = v
 		}
+		comm, setComm := b["commentary"].(bool)
+		if setComm {
+			a.cfg.FootCommentary = comm
+		}
 		a.mu.Unlock()
+		if setComm {
+			a.show.Rebuild() // ajoute ou retire les commentaires de la chronologie
+		}
 		a.saveConfig()
 		if act, _ := b["action"].(string); act == "new" || redraw {
 			a.show.NewMatch()

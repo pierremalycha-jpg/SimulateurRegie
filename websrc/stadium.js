@@ -124,7 +124,7 @@ export class MatchData {
 }
 
 // ---------- habillage (score, chrono, bandeaux) : commun aux pages caméra et à l'interface ----------
-const LOWER = { goal: [2.5, 10], yellow: [0.3, 6], sub: [-1, 6], end: [1, 10], penalty: [1, 5] };
+const LOWER = { goal: [2.5, 10], yellow: [0.3, 6], sub: [-1, 6], end: [1, 10], penalty: [1, 5], lineup: [1.5, 10] };
 export function hudModel(md, t) {
   const c = md.clock(t), sc = md.scoreAt(t), m = md.m;
   let lower = null;
@@ -137,6 +137,7 @@ export function hudModel(md, t) {
     else if (e.k === 'yellow') lower = { k: 'yellow', title: 'CARTON JAUNE', sub: `${who(p)} — ${tm.short}`, color: '#f5d000', u };
     else if (e.k === 'sub') lower = { k: 'sub', title: `REMPLACEMENT ${tm.short}`, sub: `▲ ${who(p)}    ▼ ${who(m.people[e.who2])}`, color: tm.shirt, u };
     else if (e.k === 'penalty') lower = { k: 'penalty', title: 'PENALTY !', sub: tm.name.toUpperCase(), color: tm.shirt, u };
+    else if (e.k === 'lineup') lower = { k: 'lineup', title: `${m.teams[0].name.toUpperCase()}  —  ${m.teams[1].name.toUpperCase()}`, sub: 'Entrée des équipes', color: m.teams[0].shirt, u };
     else if (e.k === 'end') lower = { k: 'end', title: 'FIN DU MATCH', sub: `${m.teams[0].name.toUpperCase()}  ${sc[0]} - ${sc[1]}  ${m.teams[1].name.toUpperCase()}`, color: '#ffffff', u };
   }
   return { clock: c.text, ended: c.ended, live: c.live, score: sc, teams: m.teams, lower };
@@ -368,6 +369,14 @@ function buildStadium(scene, st) {
   st.roof = new THREE.Mesh(mergeGeometries(roofs), new THREE.MeshBasicMaterial({ color: 0x0b0d12, side: THREE.DoubleSide })); scene.add(st.roof);
   scene.add(new THREE.Mesh(mergeGeometries(lights), new THREE.MeshBasicMaterial({ color: 0xfff6e0, side: THREE.DoubleSide, toneMapped: false })));
 
+  // tunnel des joueurs, au milieu, côté tribune principale (gonflable aux couleurs de l'émission)
+  const tun = [], tunDark = [];
+  tun.push(new THREE.BoxGeometry(0.35, 2.6, 4.5).translate(-1.75, 1.3, 42.8), new THREE.BoxGeometry(0.35, 2.6, 4.5).translate(1.75, 1.3, 42.8));
+  tun.push(new THREE.BoxGeometry(3.85, 0.4, 4.5).translate(0, 2.8, 42.8));
+  tunDark.push(new THREE.BoxGeometry(3.2, 2.6, 0.1).translate(0, 1.3, 45));
+  scene.add(new THREE.Mesh(mergeGeometries(tun), new THREE.MeshBasicMaterial({ color: 0x27207a })));
+  scene.add(new THREE.Mesh(mergeGeometries(tunDark), new THREE.MeshBasicMaterial({ color: 0x050608 })));
+
   // bancs de touche (abris)
   const dug = [], dugGlass = [];
   for (const s of [-1, 1]) {
@@ -507,11 +516,12 @@ export class Stadium {
     if (!md.pos(i, t, p)) return false;
     md.vel(i, t, v);
     const sp = Math.hypot(v.x, v.z);
-    md.ball(t, _ball);
     // orientation : sens de la course, sinon vers le ballon (les entraîneurs regardent le terrain)
     let fx = _ball.x - p.x, fz = _ball.z - p.z;
     const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
     if (look.role === 'coach') { fx = fx * 0.6; fz = fz * 0.6 - 0.4; }
+    // alignement avant le match : tout le monde regarde les caméras de la tribune principale
+    if (i <= 24 && t >= md.m.lineup - 3 && t < md.m.disperse + 0.5) { const a = smooth(md.m.lineup - 3, md.m.lineup, t) * (1 - smooth(md.m.disperse, md.m.disperse + 0.5, t)); fx *= 1 - a; fz = fz * (1 - a) + a; }
     const w = smooth(0.7, 2.4, sp);
     if (sp > 0.01) { fx = fx * (1 - w) + v.x / sp * w; fz = fz * (1 - w) + v.z / sp * w; }
     const yaw = Math.atan2(fx, fz);
@@ -603,12 +613,12 @@ export class Stadium {
   update(t) {
     if (!this.md || !this.parts) return;
     const md = this.md, m = md.m, P = this.parts;
+    md.ball(t, _ball); // une seule fois par image : sert à l'orientation de tout le monde
     for (let i = 0; i < md.P; i++) {
       const look = m.people[i];
       if (this.posePerson(i, t, look)) this.writeRig(i, look); else this.hide(i);
     }
     m.bench.forEach((seat, k) => { const idx = md.P + k; this.poseSeated(seat, t, k); this.writeRig(idx, this.looks[idx]); });
-    md.ball(t, _ball);
     const bv = _ball.y >= 0;
     this.ballMesh.visible = bv;
     if (bv) { this.ballMesh.position.set(_ball.x, _ball.y, _ball.z); this.ballMesh.rotation.set(_ball.z / 0.11, 0, -_ball.x / 0.11); }
@@ -631,7 +641,9 @@ export class Stadium {
     const scorerAt = (tt) => { for (const g of md.goals) if (tt > g.t + 0.4 && tt < g.t + 13) return g.who; return -1; };
     if (id === 1) {
       md.follow(t, 2.6, _a);
-      px = 0; py = 17; pz = 52; tx = clamp(_a.x * 0.9, -40, 40); ty = 0; tz = clamp(_a.z * 0.45, -12, 10);
+      // avant le coup d'envoi, on suit le groupe qui sort du tunnel (près de la tribune principale)
+      const pre = t < m.pre;
+      px = 0; py = 17; pz = 52; tx = clamp(_a.x * 0.9, -40, 40); ty = 0; tz = clamp(_a.z * (pre ? 0.85 : 0.45), -12, pre ? 30 : 10);
       const d = Math.hypot(tx - px, ty - py, tz - pz); fh = 22 * d / 55;
     } else if (id === 2) {
       md.follow(t, 0.9, _a);
@@ -689,8 +701,10 @@ export class Stadium {
     if (id === 3 && this.md) {
       const r = this.md.replayAt(t);
       if (r) {
-        const k = t - r.start, inner = k >= 0.3 && k < r.dur - 0.3; // le contenu change sous le volet
-        return { r, src: inner ? r.src0 + (k - 0.3) * r.rate : t, replay: inner, k };
+        // pas de volet : la CAM 3 passe franc sur le ralenti (les élèves font leur transition au mélangeur) ;
+        // image figée pendant hold0 au début et hold1 à la fin
+        const k = t - r.start, h0 = r.hold0 || 0, h1 = r.hold1 || 0, roll = Math.max(0, r.dur - h0 - h1);
+        return { r, src: r.src0 + clamp(k - h0, 0, roll) * r.rate, replay: true, k };
       }
     }
     return { r: null, src: t, replay: false, k: 0 };

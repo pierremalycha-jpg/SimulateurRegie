@@ -1,0 +1,361 @@
+{
+ "voices": {
+  "andre": "f1e8226e-2248-4d5f-b43c-0a79e9949dbf",
+  "julian": "95429266-c0ac-4137-a209-63b8812b0f23"
+ },
+ "phrases": [
+  {
+   "id": "intro_1",
+   "k": "intro",
+   "v": "andre",
+   "t": "Bonsoir à toutes et à tous, et bienvenue au stade pour ce choc entre l'Olympique Plein Cadre et l'AS Contre-Champ ! Les joueurs font leur entrée sur la pelouse !"
+  },
+  {
+   "id": "intro_2",
+   "k": "intro",
+   "v": "andre",
+   "t": "Quelle ambiance ce soir ! Voici les deux équipes qui sortent du tunnel, sous les applaudissements du public !"
+  },
+  {
+   "id": "lineup_1",
+   "k": "lineup",
+   "v": "julian",
+   "t": "Les deux équipes sont alignées au centre du terrain. Plein Cadre en bleu, Contre-Champ en orange."
+  },
+  {
+   "id": "lineup_2",
+   "k": "lineup",
+   "v": "julian",
+   "t": "Les joueurs saluent le public. Dans quelques instants, le coup d'envoi de cette rencontre."
+  },
+  {
+   "id": "kickoff_1",
+   "k": "kickoff",
+   "v": "andre",
+   "t": "Et c'est parti ! Coup d'envoi de la rencontre !"
+  },
+  {
+   "id": "kickoff_2",
+   "k": "kickoff",
+   "v": "andre",
+   "t": "L'arbitre siffle le coup d'envoi, le match est lancé !"
+  },
+  {
+   "id": "kickoff_3",
+   "k": "kickoff",
+   "v": "andre",
+   "t": "Coup d'envoi donné ! Allez, que le spectacle commence !"
+  },
+  {
+   "id": "restart_1",
+   "k": "restart",
+   "v": "andre",
+   "t": "On repart au centre du terrain."
+  },
+  {
+   "id": "restart_2",
+   "k": "restart",
+   "v": "andre",
+   "t": "Engagement, le match reprend."
+  },
+  {
+   "id": "goal_h_1",
+   "k": "goal",
+   "team": 0,
+   "v": "andre",
+   "t": "Buuuuut ! Et c'est l'Olympique Plein Cadre qui marque ! Le stade explose !"
+  },
+  {
+   "id": "goal_h_2",
+   "k": "goal",
+   "team": 0,
+   "v": "andre",
+   "t": "Il y a but ! Il y a but pour Plein Cadre ! Quelle frappe !"
+  },
+  {
+   "id": "goal_h_3",
+   "k": "goal",
+   "team": 0,
+   "v": "andre",
+   "t": "Buuuuut ! Plein Cadre trouve la faille !"
+  },
+  {
+   "id": "goal_a_1",
+   "k": "goal",
+   "team": 1,
+   "v": "andre",
+   "t": "Et c'est le but ! L'AS Contre-Champ marque ! Les supporters exultent !"
+  },
+  {
+   "id": "goal_a_2",
+   "k": "goal",
+   "team": 1,
+   "v": "andre",
+   "t": "Il y a but ! Il y a but pour Contre-Champ ! Quelle frappe !"
+  },
+  {
+   "id": "goal_a_3",
+   "k": "goal",
+   "team": 1,
+   "v": "andre",
+   "t": "Buuuuut ! Contre-Champ fait trembler les filets !"
+  },
+  {
+   "id": "save_1",
+   "k": "save",
+   "v": "andre",
+   "t": "Quel arrêt du gardien ! Il était sur la trajectoire !"
+  },
+  {
+   "id": "save_2",
+   "k": "save",
+   "v": "andre",
+   "t": "Superbe parade ! Le gardien sauve les siens !"
+  },
+  {
+   "id": "save_3",
+   "k": "save",
+   "v": "andre",
+   "t": "Arrêt réflexe ! Incroyable !"
+  },
+  {
+   "id": "save_4",
+   "k": "save",
+   "v": "andre",
+   "t": "Le gardien s'interpose, rien ne passe !"
+  },
+  {
+   "id": "near_1",
+   "k": "near",
+   "v": "andre",
+   "t": "Oh ! C'est juste à côté du poteau !"
+  },
+  {
+   "id": "near_2",
+   "k": "near",
+   "v": "andre",
+   "t": "Il manque le cadre de peu, quel dommage !"
+  },
+  {
+   "id": "near_3",
+   "k": "near",
+   "v": "andre",
+   "t": "Ça passe au-dessus ! Belle occasion pourtant."
+  },
+  {
+   "id": "near_4",
+   "k": "near",
+   "v": "andre",
+   "t": "Oh là là, ça frôle le montant !"
+  },
+  {
+   "id": "wide_1",
+   "k": "wide",
+   "v": "andre",
+   "t": "La frappe n'est pas cadrée."
+  },
+  {
+   "id": "wide_2",
+   "k": "wide",
+   "v": "andre",
+   "t": "Tentative de loin, mais c'est trop croisé."
+  },
+  {
+   "id": "blocked_1",
+   "k": "blocked",
+   "v": "andre",
+   "t": "Contré ! La défense veille au grain."
+  },
+  {
+   "id": "blocked_2",
+   "k": "blocked",
+   "v": "andre",
+   "t": "Le tir est repoussé par un défenseur !"
+  },
+  {
+   "id": "foul_1",
+   "k": "foul",
+   "v": "andre",
+   "t": "Coup de sifflet de l'arbitre, il y a faute."
+  },
+  {
+   "id": "foul_2",
+   "k": "foul",
+   "v": "andre",
+   "t": "Ah, l'intervention est trop appuyée. Coup franc."
+  },
+  {
+   "id": "foul_3",
+   "k": "foul",
+   "v": "andre",
+   "t": "Faute ! Le joueur reste au sol."
+  },
+  {
+   "id": "yellow_1",
+   "k": "yellow",
+   "v": "andre",
+   "t": "Carton jaune ! L'arbitre ne laisse rien passer."
+  },
+  {
+   "id": "yellow_2",
+   "k": "yellow",
+   "v": "andre",
+   "t": "Et c'est un avertissement. Carton jaune mérité."
+  },
+  {
+   "id": "penalty_1",
+   "k": "penalty",
+   "v": "andre",
+   "t": "Penalty ! L'arbitre désigne le point de penalty !"
+  },
+  {
+   "id": "penalty_2",
+   "k": "penalty",
+   "v": "andre",
+   "t": "Oh, il y a penalty ! Énorme occasion !"
+  },
+  {
+   "id": "corner_1",
+   "k": "corner",
+   "v": "andre",
+   "t": "Corner."
+  },
+  {
+   "id": "corner_2",
+   "k": "corner",
+   "v": "andre",
+   "t": "Ça sort en corner."
+  },
+  {
+   "id": "corner_3",
+   "k": "corner",
+   "v": "andre",
+   "t": "Corner à jouer. Attention dans la surface !"
+  },
+  {
+   "id": "offside_1",
+   "k": "offside",
+   "v": "andre",
+   "t": "Hors-jeu ! Le drapeau de l'arbitre assistant se lève."
+  },
+  {
+   "id": "offside_2",
+   "k": "offside",
+   "v": "andre",
+   "t": "Position de hors-jeu, l'action s'arrête là."
+  },
+  {
+   "id": "sub_h_1",
+   "k": "sub",
+   "team": 0,
+   "v": "andre",
+   "t": "Changement côté Plein Cadre."
+  },
+  {
+   "id": "sub_a_1",
+   "k": "sub",
+   "team": 1,
+   "v": "andre",
+   "t": "Changement côté Contre-Champ. L'entraîneur fait tourner."
+  },
+  {
+   "id": "replay_1",
+   "k": "replay",
+   "v": "julian",
+   "t": "Revoyons l'action au ralenti."
+  },
+  {
+   "id": "replay_2",
+   "k": "replay",
+   "v": "julian",
+   "t": "Regardez bien ce ralenti."
+  },
+  {
+   "id": "replay_3",
+   "k": "replay",
+   "v": "julian",
+   "t": "Au ralenti, on voit mieux l'action."
+  },
+  {
+   "id": "end_1",
+   "k": "end",
+   "v": "andre",
+   "t": "Coup de sifflet final ! C'est terminé !"
+  },
+  {
+   "id": "end_2",
+   "k": "end",
+   "v": "andre",
+   "t": "Et c'est fini ! L'arbitre met fin à la rencontre !"
+  },
+  {
+   "id": "result_h",
+   "k": "result",
+   "team": 0,
+   "v": "julian",
+   "t": "Victoire de l'Olympique Plein Cadre ! Une belle soirée pour les supporters bleus."
+  },
+  {
+   "id": "result_a",
+   "k": "result",
+   "team": 1,
+   "v": "julian",
+   "t": "Victoire de l'AS Contre-Champ ! Les supporters orange peuvent faire la fête."
+  },
+  {
+   "id": "result_d",
+   "k": "result",
+   "team": 2,
+   "v": "julian",
+   "t": "Match nul ! Les deux équipes se quittent dos à dos."
+  },
+  {
+   "id": "filler_1",
+   "k": "filler",
+   "v": "julian",
+   "t": "Les deux équipes se neutralisent au milieu de terrain."
+  },
+  {
+   "id": "filler_2",
+   "k": "filler",
+   "v": "julian",
+   "t": "Le ballon circule bien. De la patience dans la construction."
+  },
+  {
+   "id": "filler_3",
+   "k": "filler",
+   "v": "andre",
+   "t": "Le public pousse derrière son équipe !"
+  },
+  {
+   "id": "filler_4",
+   "k": "filler",
+   "v": "julian",
+   "t": "Beaucoup d'engagement dans ce match."
+  },
+  {
+   "id": "filler_5",
+   "k": "filler",
+   "v": "andre",
+   "t": "Attention, ça s'accélère !"
+  },
+  {
+   "id": "filler_6",
+   "k": "filler",
+   "v": "andre",
+   "t": "Belle combinaison, ça joue vite !"
+  },
+  {
+   "id": "filler_7",
+   "k": "filler",
+   "v": "julian",
+   "t": "Le pressing est intense dans ce début de match."
+  },
+  {
+   "id": "filler_8",
+   "k": "filler",
+   "v": "andre",
+   "t": "Récupération du ballon, on repart à l'attaque !"
+  }
+ ]
+}

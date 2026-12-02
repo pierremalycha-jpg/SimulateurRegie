@@ -1,9 +1,10 @@
-RÉGIESIM 1.5 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 1.6 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
 
-NOUVEAU EN 1.5 : un scénario FOOTBALL (4 caméras, score et chrono incrustés,
-match tiré au sort) et trois « agents » qui surveillent son bon fonctionnement.
-Voir le point 6.
+NOUVEAU EN 1.6 (football) : entrée des joueurs avant le coup d'envoi,
+commentaires du match selon les actions, ralentis sans volet (la transition se
+fait au mélangeur), rendu du stade nettement allégé. Voir le point 6.
+(Le football et ses trois « agents » sont arrivés en 1.5.)
 
 RégieSim fabrique une émission de plateau virtuelle (présentatrice + invité, voix de
 synthèse) et l'envoie vers votre mélangeur par les 4 sorties SDI de la carte
@@ -140,7 +141,18 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 6. LE SCÉNARIO FOOTBALL
 -----------------------
   Choisir « Football — Olympique Plein Cadre / AS Contre-Champ » dans le menu
-  « Émission ». Le match est fictif et TIRÉ AU SORT : buts, tirs, arrêts du
+  « Émission ».
+
+  DÉROULÉ
+    00:00  Entrée des joueurs : les arbitres puis les deux équipes sortent du
+           tunnel (côté tribune principale) sous les applaudissements.
+           CAM 4 au bord du tunnel, CAM 1 et CAM 2 suivent le groupe.
+    00:37  Alignement face aux caméras, bandeau des deux équipes ; la CAM 2
+           passe le long de la ligne des joueurs (travelling).
+    00:48  Les joueurs rejoignent leur place.
+    01:06  Coup d'envoi, puis le match (8 minutes de jeu par défaut).
+
+  Le match est fictif et TIRÉ AU SORT : buts, tirs, arrêts du
   gardien, fautes, cartons jaunes, corners, touches, hors-jeu, penalty,
   remplacements… arrivent à des moments que personne ne connaît à l'avance, pas
   même l'enseignant. Par défaut, un nouveau match est tiré à chaque « Remise à
@@ -151,9 +163,12 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     Sortie 2  CAM 2  Plan serré : le porteur du ballon, puis le buteur
     Sortie 3  CAM 3  Ralentis : après un but, une faute, un hors-jeu ou une
                      grosse occasion, la CAM 3 passe automatiquement le ralenti
-                     de l'action (« RALENTI » à l'image, volet d'entrée et de
-                     sortie). Entre deux ralentis, elle montre le jeu depuis le
-                     bord du terrain.
+                     de l'action (« RALENTI » à l'image). Pas de volet animé :
+                     c'est aux élèves de faire la transition au mélangeur. Pour
+                     leur en laisser le temps, le ralenti reste figé 1 seconde
+                     sur sa première image avant de partir, et 1 seconde sur la
+                     dernière à la fin. Entre deux ralentis, la CAM 3 montre le
+                     jeu depuis le bord du terrain.
     Sortie 4  CAM 4  Bord terrain / banc : entraîneurs, remplaçant qui
                      s'échauffe, joueur à terre, tireur de corner, joie du
                      buteur, déception du banc adverse…
@@ -166,9 +181,21 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
   « Habillage incrusté » pour l'enlever.
 
   SON : rumeur du stade, coups de sifflet, clameur des buts, « oh ! » des
-  occasions. Comme les voix du plateau, ils sortent d'origine sur la sortie 4
-  (votre désembarqueur), qui est la CAM 4 pendant le match ; « Réglages » ->
-  « Voix du plateau » -> « Sur les 3 caméras » les met sur les 4 caméras.
+  occasions, applaudissements, et les COMMENTAIRES (voir plus bas). Comme les
+  voix du plateau, ils sortent d'origine sur la sortie 4 (votre désembarqueur),
+  qui est la CAM 4 pendant le match ; « Réglages » -> « Voix du plateau » ->
+  « Sur les 3 caméras » les met sur les 4 caméras.
+
+  COMMENTAIRES : deux commentateurs, comme dans un jeu vidéo de football,
+  réagissent aux actions du match tiré au sort : entrée des joueurs, coup
+  d'envoi, buts (« Il y a but ! … »), arrêts du gardien, occasions, fautes,
+  cartons, penalty, corners, hors-jeu, remplacements, ralentis, fin du match et
+  résultat, avec quelques phrases d'ambiance dans les temps calmes. 57 phrases,
+  voix générées avec Higgsfield (ElevenLabs), rangées dans medias\COMMENTAIRE.
+  Deux phrases ne se chevauchent jamais ; un but passe avant tout le reste.
+  Case « Commentaires du match » pour les couper. Le texte du commentaire en
+  cours s'affiche aussi sous l'annonce du ralenti, sur l'écran de l'enseignant.
+  Les voix ne sont pas d'origine françaises : l'accent est léger mais audible.
 
   À L'ÉCRAN DE L'ENSEIGNANT
     - les 4 moniteurs, le plan du terrain (joueurs, ballon et ce que cadre
@@ -194,6 +221,11 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
       définition de l'image. Il ne remet du détail que hors exercice, quand le PC
       a beaucoup de marge. Il vérifie aussi que, revenu à l'émission de plateau,
       plus rien du football ne tourne : le plateau tourne exactement comme avant.
+      Depuis la 1.6, le stade démarre au niveau 1 : pelouse sans grain et image
+      calculée en 1536x864 puis agrandie en 1920x1080 (sur un terrain filmé de
+      loin, la différence se voit à peine). Les niveaux 2 et 3 descendent en 720p
+      puis 540p et simplifient le décor. Sur le banc d'essai (sans carte
+      graphique, le pire cas), une image coûte ainsi deux fois moins qu'en 1.5.
     - Superviseur : refait ses propres constats (sans se fier aux agents) et
       donne à chacun une note sur 10, moyennée sur les 5 dernières minutes, avec
       la raison des points retirés. La note la plus basse est rappelée en haut de
@@ -327,9 +359,10 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 9. À SAVOIR
 -----------
   - Mise à jour depuis une version précédente : remplacer RegieSim.exe, ce fichier,
-    et les dossiers « medias\ETOILES » et « medias\CLIPS » (en 1.4 les voix, le
-    reportage, les génériques et la pub ont changé ; rien à remplacer de plus pour
-    le football, contenu dans le programme). Vos réglages, votre plan de plateau,
+    et copier le dossier « medias\COMMENTAIRE » (nouveau en 1.6 : les
+    commentaires du football). Depuis une version antérieure à la 1.4, remplacer
+    aussi « medias\ETOILES » et « medias\CLIPS » (voix, reportage, génériques
+    et pub refaits en 1.4). Vos réglages, votre plan de plateau,
     le dossier casparcg et vos propres scénarios sont conservés ; les réglages sont
     mis à niveau automatiquement (votre choix de qualité est gardé ; depuis la 1.3 :
     voix du plateau sur la sortie MÉDIA). Les sons du stade sont fabriqués au
@@ -356,7 +389,8 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 
 10. CRÉDITS
 ----------
-  Voix de synthèse : ElevenLabs (modèle Eleven v4), générées avec Higgsfield.
+  Voix de synthèse : ElevenLabs (modèle Eleven v4), générées avec Higgsfield (émission
+  et commentaires du football).
   Génériques et pub : images, musiques et voix générées avec Higgsfield. Émission,
   personnages, musiques et clips entièrement fictifs, créés pour le simulateur.
   Clubs, joueurs, publicités et sons du stade fictifs, fabriqués par le

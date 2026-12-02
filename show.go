@@ -93,6 +93,7 @@ type Show struct {
 
 	footRev  int // incrémenté à chaque nouveau tirage
 	footSeed int64
+	comm     []CommPhrase // phrases du commentaire (medias/COMMENTAIRE)
 }
 
 var videoExt = map[string]bool{".mp4": true, ".mov": true, ".mxf": true, ".mkv": true, ".webm": true, ".avi": true, ".mpg": true, ".ts": true}
@@ -100,6 +101,7 @@ var videoExt = map[string]bool{".mp4": true, ".mov": true, ".mxf": true, ".mkv":
 func newShow(a *App) *Show {
 	s := &Show{app: a, scenarios: map[string]*Scenario{}, status: "idle", media: MediaState{Status: "idle"}}
 	s.footSeed = newSeed()
+	s.comm = loadCommentary(a.medias)
 	s.scan()
 	if len(s.order) > 0 {
 		s.cur = s.scenarios[s.order[0]]
@@ -226,7 +228,7 @@ func (s *Show) buildEvents() {
 		return
 	}
 	if s.cur.Kind == "foot" {
-		s.events = footSounds(s.cur.Foot)
+		s.events = footSounds(s.cur.Foot, s.app.footCommentary())
 		return
 	}
 	lead := float64(s.app.cfg.AudioLeadMs) / 1000
@@ -347,6 +349,7 @@ func (s *Show) stopVoices() {
 		if s.isFoot() {
 			s.app.caspar.Do(fmt.Sprintf("STOP %d-22", c))
 			s.app.caspar.Do(fmt.Sprintf("STOP %d-23", c))
+			s.app.caspar.Do(fmt.Sprintf("STOP %d-24", c))
 		}
 	}
 }
