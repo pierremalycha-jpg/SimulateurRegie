@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
-"""Synthétise les voix d'un scénario (Piper, hors ligne) et construit le fichier scenario.json.
+"""Prépare les voix d'un scénario et construit le fichier scenario.json.
 
-Usage : python gen_voices.py scenario_etoiles.json ../build/medias
+Depuis la version 1.4, les voix viennent de Higgsfield (Eleven v4) : un fichier par réplique dans
+higgsfield/voix/ (L001.mp3 … pour le plateau, REPORTAGE_R1.mp3 … pour les clips), voir higgsfield/SOURCES.md.
+S'il manque un fichier, la réplique est synthétisée avec Piper (hors ligne, voix d'origine).
+
+Usage : python gen_voices.py scenario_etoiles.json ../build/medias [mode] [CLIP ...]
+  mode all (défaut) : voix des clips + voix du plateau + chronologie
+       clips [CLIP …] : voix des clips seulement (work/<CLIP>_<id>.wav et work/clipvo.json, autres clips conservés)
+       plateau        : voix du plateau + chronologie
+       timeline       : chronologie seule (garde les voix et durées déjà présentes dans scenario.json)
 Les durées des clips média sont lues dans work/clips.json si présent (sinon valeurs provisoires).
 """
 import json, os, sys, wave, subprocess
 import numpy as np
-from piper import PiperVoice, SynthesisConfig
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+HF_VOIX = os.path.join(HERE, "higgsfield", "voix")
 VOICES = {
     "siwis":   ("fr_FR-siwis-medium", None, 1.02),
     "tom":     ("fr_FR-tom-medium", None, 1.0),
@@ -20,7 +28,9 @@ SR = 48000
 _loaded = {}
 
 
-def synth(voice, text):
+def piper_raw(voice, text):
+    """Voix Piper (hors ligne), rééchantillonnée à 48 kHz."""
+    from piper import PiperVoice, SynthesisConfig
     model, spk, ls = VOICES[voice]
     if model not in _loaded:
         _loaded[model] = PiperVoice.load(os.path.join(HERE, "voices", model + ".onnx"))
@@ -32,24 +42,61 @@ def synth(voice, text):
     # rééchantillonnage 48 kHz via ffmpeg (qualité soxr si dispo)
     p = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", "-",
                         "-ar", str(SR), "-f", "f32le", "-"], input=x.tobytes(), capture_output=True, check=True)
-    y = np.frombuffer(p.stdout, dtype=np.float32).copy()
+    return np.frombuffer(p.stdout, dtype=np.float32).copy()
+
+
+def hf_raw(path):
+    """Voix Higgsfield (mp3 téléchargé), décodée en mono 48 kHz."""
+    p = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                       capture_output=True, check=True)
+    return np.frombuffer(p.stdout, dtype=np.float32).copy()
+
+
+LUFS = -19.0
+
+
+def lufs(y):
+    """Niveau intégré (EBU R128) d'un signal mono 48 kHz, mesuré par ffmpeg."""
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-",
+                        "-af", "ebur128", "-f", "null", "-"], input=y.astype(np.float32).tobytes(), capture_output=True, check=True)
+    return float(p.stderr.decode().split("Summary:")[-1].split("I:")[1].split("LUFS")[0])
+
+
+def synth(key, voice, text):
+    """Réplique prête à l'emploi : fichier Higgsfield higgsfield/voix/<key>.mp3 s'il existe, sinon Piper."""
+    path = os.path.join(HF_VOIX, key + ".mp3")
+    hf = os.path.exists(path)
+    if hf:
+        y = hf_raw(path)
+    else:
+        print("  (pas de voix Higgsfield pour", key, ": Piper)")
+        y = piper_raw(voice, text)
     # coupe les silences de début / fin
     a = np.abs(y)
     idx = np.where(a > 0.01)[0]
     if len(idx):
         s = max(0, idx[0] - int(0.03 * SR)); e = min(len(y), idx[-1] + int(0.12 * SR))
         y = y[s:e]
-    # normalisation : RMS voisé vers -22,5 dBFS, crête limitée à -2 dBFS
-    fr = int(0.02 * SR)
-    n = len(y) // fr
-    rms = np.sqrt((y[: n * fr].reshape(n, fr) ** 2).mean(axis=1) + 1e-12)
-    voiced = rms[rms > 0.02]
-    level = np.sqrt((voiced ** 2).mean()) if len(voiced) else 0.05
-    g = (10 ** (-22.5 / 20)) / level
-    y = y * g
+    if hf:
+        # voix Higgsfield : -19 LUFS mesurés sur le fichier stéréo final (comme les clips média),
+        # soit -22 LUFS en mono ; seules les crêtes au-dessus de -6 dBFS sont arrondies, jusqu'à -2 dBFS au plus
+        y = y * 10 ** ((LUFS - 3.0 - lufs(y)) / 20)
+        knee, lim = 10 ** (-6 / 20), 10 ** (-2 / 20)
+        a = np.abs(y)
+        over = a > knee
+        y[over] = np.sign(y[over]) * (knee + (lim - knee) * np.tanh((a[over] - knee) / (lim - knee)))
+    else:
+        # voix Piper : RMS voisé vers -22,5 dBFS
+        fr = int(0.02 * SR)
+        n = len(y) // fr
+        rms = np.sqrt((y[: n * fr].reshape(n, fr) ** 2).mean(axis=1) + 1e-12)
+        voiced = rms[rms > 0.02]
+        level = np.sqrt((voiced ** 2).mean()) if len(voiced) else 0.05
+        y = y * (10 ** (-22.5 / 20)) / level
+    # crête limitée à -2 dBFS (voix Piper)
     pk = np.abs(y).max()
     lim = 10 ** (-2 / 20)
-    if pk > lim:
+    if pk > lim and not hf:
         y = np.tanh(y / lim * 1.2) / np.tanh(1.2) * lim if pk < 1.6 * lim else y * (lim / pk)
     # fondus courts
     f = int(0.008 * SR)
@@ -76,21 +123,26 @@ def write_wav(path, y):
 
 def main():
     src, out = sys.argv[1], sys.argv[2]
-    mode = sys.argv[3] if len(sys.argv) > 3 else "all"  # all | clips | timeline
+    mode = sys.argv[3] if len(sys.argv) > 3 else "all"  # all | clips | plateau | timeline
+    only = set(sys.argv[4:])  # mode clips : limiter à ces clips
     sc = json.load(open(src, encoding="utf-8"))
     sid = sc["id"]
     work = os.path.join(HERE, "work"); os.makedirs(work, exist_ok=True)
 
     # 1) voix des clips (reportage, pub) -> work/
-    clipvo = {}
+    cvpath = os.path.join(work, "clipvo.json")
+    clipvo, done = (json.load(open(cvpath, encoding="utf-8")) if os.path.exists(cvpath) else {}), False
     for clip, c in (sc.get("clips", {}).items() if mode in ("all", "clips") else []):
+        if only and clip not in only:
+            continue
+        clipvo[clip], done = [], True
         for v in c["voices"]:
-            y = synth(v["voice"], v["text"])
+            y = synth(f"{clip}_{v['id']}", v["voice"], v["text"])
             write_wav(os.path.join(work, f"{clip}_{v['id']}.wav"), y)
-            clipvo.setdefault(clip, []).append({"id": v["id"], "dur": round(len(y) / SR, 3), "text": v["text"], "env": envelope(y)})
+            clipvo[clip].append({"id": v["id"], "dur": round(len(y) / SR, 3), "text": v["text"], "env": envelope(y)})
             print("clip", clip, v["id"], round(len(y) / SR, 2))
-    if clipvo:
-        json.dump(clipvo, open(os.path.join(work, "clipvo.json"), "w"), ensure_ascii=False, indent=1)
+    if done:
+        json.dump(clipvo, open(cvpath, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if mode == "clips":
         return
     old = {}
@@ -127,7 +179,7 @@ def main():
             if lid in old:
                 d, env = old[lid]["dur"], old[lid]["env"]
             else:
-                y = synth(voice, s["text"])
+                y = synth(lid, voice, s["text"])
                 write_wav(os.path.join(out, sid, lid + ".wav"), y)
                 d, env = len(y) / SR, envelope(y)
             prev_line = items and items[-1]["type"] == "line"

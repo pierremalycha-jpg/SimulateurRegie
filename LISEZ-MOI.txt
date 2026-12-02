@@ -1,4 +1,4 @@
-RÉGIESIM 1.3 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 1.4 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
 
 RégieSim fabrique une émission de plateau virtuelle (présentatrice + invité, voix de
@@ -239,10 +239,17 @@ ni caméras ni lumière.
 
 8. À SAVOIR
 -----------
-  - Mise à jour depuis la version 1.0, 1.1 ou 1.2 : remplacer seulement RegieSim.exe
-    (et ce fichier). Vos réglages, votre plan de plateau et le dossier casparcg sont
-    conservés ; les réglages sont mis à niveau automatiquement (en 1.3 : voix
-    du plateau sur la sortie MÉDIA).
+  - Mise à jour depuis une version précédente : remplacer RegieSim.exe, ce fichier,
+    et les dossiers « medias\ETOILES » et « medias\CLIPS » (en 1.4 les voix, le
+    reportage, les génériques et la pub ont changé). Vos réglages, votre plan de
+    plateau, le dossier casparcg et vos propres scénarios sont conservés ; les
+    réglages sont mis à niveau automatiquement (depuis la 1.3 : voix du plateau
+    sur la sortie MÉDIA).
+  - Version 1.4 : nouvelles voix, plus naturelles (présentatrice, invité, voix off
+    et interview du reportage). L'émission dure maintenant 4 min 35 (au lieu de
+    4 min 24) ; une réplique change : « Notez bien la date. » (au lieu de « On
+    note la date. »). Toutes les voix sont au même niveau (-19 LUFS, comme les
+    clips).
   - Cette version est vérifiée sur banc d'essai logiciel (déroulé, configuration
     et commandes envoyées à CasparCG, rendu des caméras), mais je ne dispose pas
     d'une DeckLink Duo 2 : l'allègement de la 1.2 est mesuré sur un banc sans
@@ -255,7 +262,7 @@ ni caméras ni lumière.
 
 9. CRÉDITS
 ----------
-  Voix de synthèse : Piper, voix françaises « siwis » (CC BY 4.0), « tom » (jeu de
-  données sous AGPL v3), « upmc » (CC BY-SA 4.0) et « mls » (CC BY 4.0). Émission, personnages, musiques et clips entièrement fictifs,
-  créés pour le simulateur. Sortie vidéo : CasparCG Server (GPL v3, casparcg.com),
+  Voix de synthèse : ElevenLabs (modèle Eleven v4), générées avec Higgsfield.
+  Génériques et pub : images, musiques et voix générées avec Higgsfield. Émission,
+  personnages, musiques et clips entièrement fictifs, créés pour le simulateur. Sortie vidéo : CasparCG Server (GPL v3, casparcg.com),
   à copier depuis votre installation. Rendu 3D : three.js (licence MIT).
