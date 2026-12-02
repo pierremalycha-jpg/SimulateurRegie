@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "1.2"
+const version = "1.3"
 
 // ---------- configuration ----------
 
@@ -47,15 +47,19 @@ type Config struct {
 	AudioLeadMs   int      `json:"audio_lead_ms"`  // avance du son (ms) pour caler le synchronisme labial
 	OpenBrowser   bool     `json:"open_browser"`
 	EnableGPU     bool     `json:"enable_gpu"`
-	Quality       string   `json:"quality"`        // auto | high | medium | low | minimal (rendu 3D des caméras)
-	AutoTier      int      `json:"auto_tier"`      // niveau trouvé par le réglage automatique (0 = le plus beau)
-	AutoSettled   bool     `json:"auto_settled"`   // un essai de remontée a déjà échoué : on n'en refait plus
-	BufferDepth   int      `json:"buffer_depth"`   // tampon de sortie DeckLink, en images
-	AngleBackend  string   `json:"angle_backend"`  // moteur graphique de CasparCG : "" (auto), d3d11, gl, d3d9
-	Version       int      `json:"config_version"` // sert à migrer les anciens fichiers config.json
+	Quality       string   `json:"quality"`                 // auto | high | medium | low | minimal (rendu 3D des caméras)
+	AutoTier      int      `json:"auto_tier"`               // niveau trouvé par le réglage automatique (0 = le plus beau)
+	AutoSettled   bool     `json:"auto_settled"`            // un essai de remontée a déjà échoué : on n'en refait plus
+	BufferDepth   int      `json:"buffer_depth"`            // tampon de sortie DeckLink, en images
+	AngleBackend  string   `json:"angle_backend"`           // moteur graphique de CasparCG : "" (auto), d3d11, gl, d3d9
+	FootMinutes   int      `json:"foot_minutes"`            // football : durée de jeu du match tiré au sort
+	FootAutoDraw  bool     `json:"foot_new_match_on_reset"` // football : nouveau tirage à chaque remise à zéro
+	FootHud       bool     `json:"foot_scorebug"`           // football : score et chrono incrustés sur les 4 caméras
+	FootDetail    int      `json:"foot_detail"`             // football : niveau de détail du stade (agent « Ressources »)
+	Version       int      `json:"config_version"`          // sert à migrer les anciens fichiers config.json
 }
 
-const configVersion = 3
+const configVersion = 4
 
 // migrateConfig met à niveau un config.json écrit par une version précédente.
 func migrateConfig(c *Config) bool {
@@ -64,10 +68,17 @@ func migrateConfig(c *Config) bool {
 	}
 	// v1 -> v2 : qualité automatique et tampon de sortie ; la carte n'est plus jamais reconfigurée.
 	// v2 -> v3 : nouveau moteur 3D (décor précalculé), les niveaux de rendu ne sont plus les mêmes.
+	// v3 -> v4 : scénario football (durée du match, tirage, habillage) ; les réglages de qualité sont gardés.
 	if c.Version < 2 {
 		c.BufferDepth = 6
 	}
-	c.Quality, c.AutoTier, c.AutoSettled, c.Version = "auto", defaultTier, false, configVersion
+	if c.Version < 3 {
+		c.Quality, c.AutoTier, c.AutoSettled = "auto", defaultTier, false
+	}
+	if c.Version < 4 {
+		c.FootMinutes, c.FootAutoDraw, c.FootHud, c.FootDetail = 8, true, true, 0
+	}
+	c.Version = configVersion
 	return true
 }
 
@@ -77,7 +88,8 @@ func defaultConfig() Config {
 		// Sur une DeckLink Duo 2, les périphériques 1,2,3,4 correspondent aux connecteurs SDI 1,3,2,4.
 		Outputs:       []Output{{"cam1", 1}, {"cam2", 3}, {"cam3", 2}, {"media", 4}},
 		EmbeddedAudio: true, AudioOnCams: true, SystemAudio: false, ScreenPreview: false,
-		AudioLeadMs: 60, OpenBrowser: true, EnableGPU: true, Quality: "auto", AutoTier: defaultTier, BufferDepth: 6, Version: configVersion,
+		AudioLeadMs: 60, OpenBrowser: true, EnableGPU: true, Quality: "auto", AutoTier: defaultTier, BufferDepth: 6,
+		FootMinutes: 8, FootAutoDraw: true, FootHud: true, Version: configVersion,
 	}
 }
 
@@ -125,6 +137,7 @@ type App struct {
 	caspar  *Caspar
 	render  renderState
 	vmix    bool
+	agents  *Agents
 
 	subMu sync.Mutex
 	subs  map[chan []byte]struct{}
@@ -197,6 +210,10 @@ func (a *App) stateJSON() []byte {
 	st["clips"] = a.show.Clips()
 	st["caspar"] = a.caspar.Snapshot()
 	st["perf"] = a.perf()
+	st["foot"] = a.footState()
+	if a.agents != nil {
+		st["agents"] = a.agents.Snapshot()
+	}
 	b, _ := json.Marshal(st)
 	return b
 }
@@ -333,7 +350,13 @@ func (a *App) routes() http.Handler {
 			a.show.Seek(t)
 		case "scenario":
 			id, _ := b["id"].(string)
-			return a.show.Select(id)
+			if err := a.show.Select(id); err != nil {
+				return err
+			}
+			a.mu.Lock()
+			ov := a.overlay
+			a.mu.Unlock()
+			a.caspar.ApplyOverlay(ov) // l'étiquette de la sortie 4 change (MÉDIA / CAM 4)
 		default:
 			return fmt.Errorf("action inconnue")
 		}
@@ -343,6 +366,26 @@ func (a *App) routes() http.Handler {
 		act, _ := b["action"].(string)
 		clip, _ := b["clip"].(string)
 		return a.show.ManualMedia(act, clip)
+	})
+	post("/api/foot", func(b map[string]any) error {
+		redraw := false
+		a.mu.Lock()
+		if v, ok := b["minutes"].(float64); ok && int(clamp(v, 3, 20)) != a.cfg.FootMinutes {
+			a.cfg.FootMinutes = int(clamp(v, 3, 20))
+			redraw = true
+		}
+		if v, ok := b["autodraw"].(bool); ok {
+			a.cfg.FootAutoDraw = v
+		}
+		if v, ok := b["hud"].(bool); ok {
+			a.cfg.FootHud = v
+		}
+		a.mu.Unlock()
+		a.saveConfig()
+		if act, _ := b["action"].(string); act == "new" || redraw {
+			a.show.NewMatch()
+		}
+		return nil
 	})
 	post("/api/overlay", func(b map[string]any) error {
 		a.mu.Lock()
@@ -407,6 +450,10 @@ func (a *App) routes() http.Handler {
 		tier, _ := strconv.Atoi(q.Get("tier"))
 		long, _ := strconv.Atoi(q.Get("long"))
 		playing := a.show.Snapshot()["status"] == "playing"
+		ct, _ := strconv.ParseFloat(q.Get("t"), 64)
+		cost, _ := strconv.ParseFloat(q.Get("cost"), 64)
+		heap, _ := strconv.Atoi(q.Get("heap"))
+		a.camMeta(id, q.Get("sc"), q.Get("eng"), ct, cost, heap)
 		if a.camReport(id, fps, tier, long, q.Get("gpu"), playing) {
 			a.saveConfig()
 			a.broadcast()
@@ -489,6 +536,7 @@ func main() {
 		log.Printf("ATTENTION : dossier « medias » introuvable à côté du programme (%s).", a.medias)
 	}
 	ensureSystemMedia(a.medias)
+	ensureFootMedia(a.medias)
 
 	a.caspar = newCaspar(a)
 	a.show = newShow(a)
@@ -531,6 +579,7 @@ func main() {
 	go a.caspar.Start()
 	go a.show.run()
 	go a.perfLoop()
+	a.startAgents()
 	if a.cfg.OpenBrowser && os.Getenv("REGIESIM_NOBROWSER") == "" {
 		openBrowser(url)
 	}

@@ -149,6 +149,11 @@ func TestMigrationFromOlderVersions(t *testing.T) {
 		t.Fatalf("migration v2 -> v3 incorrecte : %+v", c)
 	}
 	c = defaultConfig()
+	c.Version, c.Quality, c.FootMinutes, c.FootHud = 3, "high", 0, false
+	if !migrateConfig(&c) || c.Quality != "high" || c.FootMinutes != 8 || !c.FootHud || !c.FootAutoDraw {
+		t.Fatalf("migration v3 -> v4 incorrecte (la qualité choisie doit être gardée) : %+v", c)
+	}
+	c = defaultConfig()
 	c.Version, c.BufferDepth = 0, 0
 	migrateConfig(&c)
 	if c.BufferDepth != 6 || c.Version != configVersion {

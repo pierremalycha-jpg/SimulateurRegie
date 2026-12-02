@@ -33,6 +33,10 @@ type Perf struct {
 
 func (a *App) perf() Perf {
 	speed := a.caspar.Speeds()
+	ncam := 3
+	if a.show != nil && a.show.IsFoot() {
+		ncam = 4 // football : la sortie 4 est une caméra 3D de plus
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	cur := a.tierLocked()
@@ -40,7 +44,7 @@ func (a *App) perf() Perf {
 	p := Perf{Score: -1, Target: a.expectedFPS() / div, Speed: speed, Verdict: "pas de mesure", Detail: "Les mesures apparaissent quand CasparCG joue les caméras."}
 	now := time.Now()
 	min, n := 1000, 0
-	for id := 1; id <= 3; id++ {
+	for id := 1; id <= ncam; id++ {
 		c, ok := a.render.reps[id]
 		if !ok || now.Sub(c.at) > 6*time.Second || c.tier != cur {
 			continue
@@ -99,7 +103,7 @@ func (a *App) perf() Perf {
 	}
 	p.Detail = strings.Join(why, " ; ")
 	if p.Detail == "" {
-		p.Detail = "Les 3 caméras et les canaux de CasparCG tiennent la cadence. (La note ne voit pas ce qui se passe après CasparCG : pour les images perdues à la sortie de la carte, ouvrir Journal → Diagnostic CasparCG.)"
+		p.Detail = fmt.Sprintf("Les %d caméras et les canaux de CasparCG tiennent la cadence.", ncam) + " (La note ne voit pas ce qui se passe après CasparCG : pour les images perdues à la sortie de la carte, ouvrir Journal → Diagnostic CasparCG.)"
 	}
 	return p
 }
@@ -118,14 +122,19 @@ func (a *App) perfLoop() {
 			continue
 		}
 		a.mu.Lock()
-		tier, gpu := a.tierLocked(), a.render.gpu
+		tier, gpu, detail := a.tierLocked(), a.render.gpu, a.cfg.FootDetail
 		a.mu.Unlock()
+		sh := a.show.Snapshot()
 		path := a.path("logs", "performance.csv")
+		// un fichier écrit par la version 1.2 n'a pas les colonnes du football : on le met de côté
+		if b, err := os.ReadFile(path); err == nil && !strings.Contains(strings.SplitN(string(b), "\n", 2)[0], "scenario") {
+			os.Rename(path, a.path("logs", "performance_v1.2.csv"))
+		}
 		_, err := os.Stat(path)
 		f, e2 := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if e2 == nil {
 			if err != nil {
-				fmt.Fprintln(f, "heure;note;verdict;niveau;attendu;cam1;cam2;cam3;retard_pct;canal1_pct;canal2_pct;canal3_pct;canal4_pct;emission;carte_graphique")
+				fmt.Fprintln(f, "heure;note;verdict;niveau;attendu;cam1;cam2;cam3;retard_pct;canal1_pct;canal2_pct;canal3_pct;canal4_pct;emission;carte_graphique;scenario;cam4;detail_stade")
 			}
 			cell := func(v []int, i int) string {
 				if i < len(v) && v[i] >= 0 {
@@ -139,8 +148,12 @@ func (a *App) perfLoop() {
 				}
 				return ""
 			}
-			fmt.Fprintf(f, "%s;%.0f;%s;%d;%d;%s;%s;%s;%d;%s;%s;%s;%s;%v;%s\n", time.Now().Format("2006-01-02 15:04:05"), p.Score, p.Verdict, tier, p.Target,
-				cell(p.FPS, 0), cell(p.FPS, 1), cell(p.FPS, 2), p.Late, spd(0), spd(1), spd(2), spd(3), a.show.Snapshot()["status"], strings.ReplaceAll(gpu, ";", ","))
+			det := ""
+			if sh["kind"] == "foot" {
+				det = strconv.Itoa(detail)
+			}
+			fmt.Fprintf(f, "%s;%.0f;%s;%d;%d;%s;%s;%s;%d;%s;%s;%s;%s;%v;%s;%v;%s;%s\n", time.Now().Format("2006-01-02 15:04:05"), p.Score, p.Verdict, tier, p.Target,
+				cell(p.FPS, 0), cell(p.FPS, 1), cell(p.FPS, 2), p.Late, spd(0), spd(1), spd(2), spd(3), sh["status"], strings.ReplaceAll(gpu, ";", ","), sh["scenario"], cell(p.FPS, 3), det)
 			f.Close()
 		}
 		if math.Abs(p.Score-last) >= 2 || (last < 0) {

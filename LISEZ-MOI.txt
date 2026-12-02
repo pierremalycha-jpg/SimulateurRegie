@@ -1,5 +1,9 @@
-RÉGIESIM 1.2 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 1.3 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
+
+NOUVEAU EN 1.3 : un scénario FOOTBALL (4 caméras, score et chrono incrustés,
+match tiré au sort) et trois « agents » qui surveillent son bon fonctionnement.
+Voir le point 6.
 
 RégieSim fabrique une émission de plateau virtuelle (présentatrice + invité, voix de
 synthèse) et l'envoie vers votre mélangeur par les 4 sorties SDI de la carte
@@ -12,6 +16,9 @@ Blackmagic DeckLink Duo 2, en 1080i50 :
 
 Les élèves réalisent l'émission au mélangeur, conducteur en main, sans installer
 ni caméras ni lumière.
+
+Deuxième scénario (menu « Émission » en haut de l'écran) : un MATCH DE FOOTBALL.
+Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 
 
 1. CE QU'IL Y A DANS LE DOSSIER
@@ -127,7 +134,73 @@ ni caméras ni lumière.
       apparaît dans le lecteur média. Relancer RégieSim après avoir changé des fichiers.
 
 
-6. RÉGLAGES (bouton « Réglages »)
+6. LE SCÉNARIO FOOTBALL
+-----------------------
+  Choisir « Football — Olympique Plein Cadre / AS Contre-Champ » dans le menu
+  « Émission ». Le match est fictif et TIRÉ AU SORT : buts, tirs, arrêts du
+  gardien, fautes, cartons jaunes, corners, touches, hors-jeu, penalty,
+  remplacements… arrivent à des moments que personne ne connaît à l'avance, pas
+  même l'enseignant. Par défaut, un nouveau match est tiré à chaque « Remise à
+  zéro » : le groupe suivant ne peut pas profiter de ce qu'il a vu.
+
+  LES 4 SORTIES PENDANT LE MATCH
+    Sortie 1  CAM 1  Plan large (tribune principale) : on suit le jeu
+    Sortie 2  CAM 2  Plan serré : le porteur du ballon, puis le buteur
+    Sortie 3  CAM 3  Ralentis : après un but, une faute, un hors-jeu ou une
+                     grosse occasion, la CAM 3 passe automatiquement le ralenti
+                     de l'action (« RALENTI » à l'image, volet d'entrée et de
+                     sortie). Entre deux ralentis, elle montre le jeu depuis le
+                     bord du terrain.
+    Sortie 4  CAM 4  Bord terrain / banc : entraîneurs, remplaçant qui
+                     s'échauffe, joueur à terre, tireur de corner, joie du
+                     buteur, déception du banc adverse…
+  Pendant le football, la sortie 4 n'est plus le lecteur média (il est grisé) ;
+  elle redevient le MÉDIA dès qu'on revient à l'émission de plateau.
+
+  HABILLAGE : le score et le chrono sont incrustés en haut à gauche sur les 4
+  caméras (plus besoin du FILL/KEY de vMix), avec des bandeaux « BUT ! »,
+  « CARTON JAUNE », « REMPLACEMENT », « FIN DU MATCH ». Case à cocher
+  « Habillage incrusté » pour l'enlever.
+
+  SON : rumeur du stade, coups de sifflet, clameur des buts, « oh ! » des
+  occasions, embarqués dans le SDI des 4 sorties.
+
+  À L'ÉCRAN DE L'ENSEIGNANT
+    - les 4 moniteurs, le plan du terrain (joueurs, ballon et ce que cadre
+      chaque caméra) ;
+    - l'annonce du ralenti : « Ralenti prêt sur la CAM 3 : il part dans 3 s »,
+      puis « … retour au direct dans 6 s » ;
+    - le fil du match : les actions apparaissent quand elles ont eu lieu
+      (jamais avant). Cliquer une action pour la revoir (reprise 6 s avant) ;
+    - « Nouveau match » (nouveau tirage), durée du match (5 à 20 minutes),
+      tirage à chaque remise à zéro (oui/non), habillage (oui/non) ;
+    - « Imprimer » : conducteur et rôle des 4 caméras, sans les actions (qui
+      restent une surprise).
+
+  LES AGENTS (cadre « Agents », en bas à droite)
+    Trois petits programmes surveillent le football en permanence :
+    - Agent « Déroulement » : vérifie que le match tiré au sort est cohérent, que
+      les 4 caméras répondent, affichent le même match et la même seconde. Si une
+      caméra décroche, il recharge sa page (3 essais), puis demande
+      l'intervention de l'enseignant si cela ne suffit pas.
+    - Agent « Ressources » : vérifie que le football n'est pas trop gourmand. Il
+      suit la note de fluidité et la charge du processeur, et allège le stade
+      (grain de la pelouse, foule animée, filets, tribunes) AVANT de toucher à la
+      définition de l'image. Il ne remet du détail que hors exercice, quand le PC
+      a beaucoup de marge. Il vérifie aussi que, revenu à l'émission de plateau,
+      plus rien du football ne tourne : le plateau tourne exactement comme avant.
+    - Superviseur : refait ses propres constats (sans se fier aux agents) et
+      donne à chacun une note sur 10, moyennée sur les 5 dernières minutes, avec
+      la raison des points retirés. La note la plus basse est rappelée en haut de
+      l'écran (« Agents 10/10 »).
+    Leurs interventions sont écrites dans le Journal ; les notes, toutes les
+    10 secondes, dans logs\agents.csv.
+
+  Les personnages restent stylisés : l'objectif est de travailler le choix des
+  plans, le rythme, le lancement des ralentis et le retour au direct.
+
+
+7. RÉGLAGES (bouton « Réglages »)
 ---------------------------------
   - Affectation des sorties : on choisit pour chaque flux le connecteur SDI de la
     carte. Sur une Duo 2, les périphériques DeckLink 1, 2, 3, 4 sortent sur les
@@ -166,7 +239,7 @@ ni caméras ni lumière.
   - Fenêtres d'aperçu CasparCG : pour tester sur un PC sans carte SDI.
 
 
-7. EN CAS DE PROBLÈME
+8. EN CAS DE PROBLÈME
 ---------------------
   Une ou plusieurs sorties restent rouges
     - vMix est encore ouvert : le fermer, puis « Journal » -> « Relancer CasparCG ».
@@ -228,24 +301,44 @@ ni caméras ni lumière.
   de cette fenêtre suffit pour un diagnostic.
 
 
-8. À SAVOIR
+  Football : l'image saccade
+    - Regarder le cadre « Agents » : l'agent « Ressources » indique le niveau de
+      détail du stade et ce qui le gêne. Le football demande plus au PC que le
+      plateau (4 caméras en 3D au lieu de 3, et un stade entier redessiné à chaque
+      image) : il est normal que le stade soit allégé sur un PC modeste.
+    - Envoyer logs\performance.csv ET logs\agents.csv.
+
+  Football : une caméra reste noire ou figée
+    - L'agent « Déroulement » la recharge tout seul (3 essais). S'il affiche « à
+      vérifier », faire « Journal » -> « Relancer CasparCG ».
+
+
+9. À SAVOIR
 -----------
-  - Mise à jour depuis la version 1.0 ou 1.1 : remplacer seulement RegieSim.exe
-    (et ce fichier). Vos réglages, votre plan de plateau et le dossier casparcg sont
-    conservés ; les réglages sont mis à niveau automatiquement.
+  - Mise à jour depuis la version 1.0, 1.1 ou 1.2 : remplacer seulement
+    RegieSim.exe (et ce fichier) : le football est contenu dans le programme. Vos réglages, votre plan de plateau et le
+    dossier casparcg sont conservés ; les réglages sont mis à niveau
+    automatiquement (votre choix de qualité est gardé). Les sons du stade sont
+    fabriqués au premier lancement dans medias\FOOT.
+  - Le fichier logs\performance.csv de la version 1.2 est renommé
+    performance_v1.2.csv (le nouveau a des colonnes en plus pour le football).
   - Cette version est vérifiée sur banc d'essai logiciel (déroulé, configuration
-    et commandes envoyées à CasparCG, rendu des caméras), mais je ne dispose pas
-    d'une DeckLink Duo 2 : l'allègement de la 1.2 est mesuré sur un banc sans
-    carte graphique (le pire cas), pas sur votre PC. Il reste à confirmer en régie.
+    et commandes envoyées à CasparCG, rendu des caméras, agents), mais je ne
+    dispose pas d'une DeckLink Duo 2 : l'allègement de la 1.2 et le coût du
+    football sont mesurés sur un banc sans carte graphique (le pire cas), pas sur
+    votre PC. Le football n'a jamais tourné sur le PC de la régie : la première
+    séance est un essai, à faire avant de le donner aux élèves.
   - Les personnages sont stylisés (3D « low-poly ») : l'objectif est de travailler
     le rythme, les valeurs de plan, les raccords et les tops, pas le réalisme.
-  - Une émission est fournie (« Plein Cadre — La tête dans les étoiles »).
-    D'autres scénarios peuvent être ajoutés dans le dossier « medias ».
+  - Une émission est fournie (« Plein Cadre — La tête dans les étoiles »), plus
+    le match de football. D'autres scénarios de plateau peuvent être ajoutés dans
+    le dossier « medias ».
 
 
-9. CRÉDITS
+10. CRÉDITS
 ----------
   Voix de synthèse : Piper, voix françaises « siwis » (CC BY 4.0), « tom » (jeu de
   données sous AGPL v3), « upmc » (CC BY-SA 4.0) et « mls » (CC BY 4.0). Émission, personnages, musiques et clips entièrement fictifs,
-  créés pour le simulateur. Sortie vidéo : CasparCG Server (GPL v3, casparcg.com),
+  créés pour le simulateur. Clubs, joueurs, publicités et sons du stade fictifs,
+  fabriqués par le simulateur. Sortie vidéo : CasparCG Server (GPL v3, casparcg.com),
   à copier depuis votre installation. Rendu 3D : three.js (licence MIT).
