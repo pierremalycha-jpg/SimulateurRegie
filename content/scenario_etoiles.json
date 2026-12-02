@@ -39,7 +39,7 @@
     { "type": "line", "who": "B", "look": "other", "text": "Les Perséides, à la mi-août. C'est la plus belle pluie d'étoiles filantes de l'année. On peut en voir jusqu'à cent par heure." },
 
     { "type": "section", "title": "Lancement pub", "source": "CAM 2", "notes": "Claire face caméra (CAM 2). Pub calée. TOP sur « …juste après la pause. »" },
-    { "type": "line", "who": "A", "look": "cam", "text": "On note la date. Restez avec nous, on se retrouve dans un instant, juste après la pause." },
+    { "type": "line", "who": "A", "look": "cam", "text": "Notez bien la date. Restez avec nous, on se retrouve dans un instant, juste après la pause." },
 
     { "type": "media", "clip": "PUB", "title": "Page de publicité", "notes": "Pendant la pub : préparer la CAM 2 pour le retour." },
 

@@ -3,7 +3,7 @@
 Simulateur de plateau TV pour des étudiants en BTS audiovisuel : 3 caméras virtuelles (large, champ,
 contre-champ) et un flux média (générique, reportage, pub) sortent sur 4 sorties SDI pour s'entraîner à la
 réalisation au mélangeur. Voix de synthèse françaises, émission fournie : « Plein Cadre ».
-Depuis la 1.4 : scénario **Football** (match fictif tiré au sort, 4 caméras : large, serré, ralentis, bord
+Depuis la 1.5 : scénario **Football** (match fictif tiré au sort, 4 caméras : large, serré, ralentis, bord
 terrain/banc ; score + chrono incrustés sur les 4 sorties car vMix ne fait plus le FILL/KEY) et 3 agents
 d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 
@@ -32,7 +32,8 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   un ralenti = lecture d'un instant passé). Pendant le football, le canal 4 joue `cam.html?id=4` au lieu du
   lecteur média. `agents.go` : agents Déroulement / Ressources (niveau de détail `foot_detail` 0-3) /
   Superviseur, notes dans `logs/agents.csv`. `.claude/agents/` : les mêmes rôles pour les relectures de code.
-- `content/` : fabrication des contenus (voix Piper, musiques, clips). `build/medias/` : voix et clips livrés.
+- `content/` : fabrication des contenus (voix, musiques, clips). Voix et habillage générés avec Higgsfield
+  dans `content/higgsfield/` (voir `SOURCES.md`). `build/medias/` : voix et clips livrés.
 - `tools/bench.js` : banc de mesure du moteur 3D sur rendu logiciel ; `tools/benchfoot.js` : idem pour le
   football (simulateur lancé à côté).
 
@@ -44,9 +45,13 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (2 décembre 2026)
-- Version 1.4 (football + agents) écrite et vérifiée ici seulement : tests Go, faux CasparCG (Node) jouant les
+- Version 1.5 (football + agents) écrite et vérifiée ici seulement : tests Go, faux CasparCG (Node) jouant les
   pages dans Chromium en rendu logiciel. Sur ce banc, une image du stade coûte ~5 fois celle du plateau ; le
   football n'a jamais tourné sur le PC de la régie. Les sons du stade suivent `voice_output` (sortie 4 par défaut).
+  configVersion 5 (football).
+- Version 1.4 : toutes les voix (plateau + reportage) générées avec Higgsfield / Eleven v4 (Celine, Marcus, Callum,
+  Ines), à -19 LUFS ; émission 275 s. Génériques et pub déjà refaits avec Higgsfield juste avant.
+  Mise à jour en régie : remplacer aussi `medias\ETOILES` et `medias\CLIPS`. Pas de nouveau réglage (configVersion inchangé).
 - Version 1.3 : tout le son (voix + médias) sur la sortie MÉDIA (SDI 4), réglage `voice_output`
   (`media` par défaut, `cams`, `cam1`). Demandé par l'utilisateur : il n'a qu'**un seul désembarqueur**,
   branché sur SDI 4 ; en 1.2 il entendait les médias mais pas les voix (alors sur les caméras).

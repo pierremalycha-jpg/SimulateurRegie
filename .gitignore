@@ -13,3 +13,4 @@ build/medias/FOOT/
 build/casparcg/
 dist/
 content/work/render.log
+__pycache__/
