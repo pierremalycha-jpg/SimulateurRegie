@@ -12,3 +12,4 @@ build/medias/SYSTEM/
 build/casparcg/
 dist/
 content/work/render.log
+__pycache__/
