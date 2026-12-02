@@ -34,10 +34,13 @@ réalisation au mélangeur. Voix de synthèse françaises, émission fournie : �
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (2 décembre 2026)
-- Version 1.2 livrée. **Jamais confirmée sur le vrai matériel** : rien ne peut être testé ici sous Windows,
+- Version 1.3 : tout le son (voix + médias) sur la sortie MÉDIA (SDI 4), réglage `voice_output`
+  (`media` par défaut, `cams`, `cam1`). Demandé par l'utilisateur : il n'a qu'**un seul désembarqueur**,
+  branché sur SDI 4 ; en 1.2 il entendait les médias mais pas les voix (alors sur les caméras).
+- **Jamais confirmée sur le vrai matériel** : rien ne peut être testé ici sous Windows,
   avec CasparCG ou avec une DeckLink ; tout est vérifié contre un faux CasparCG et un rendu logiciel.
 - Retours de la régie : 1.0 = même source sur 2 sorties + saccades ; 1.1 = « ça rame encore » (sans mesures).
-  La cause du doublon n'est pas prouvée. Si la 1.2 saccade encore, demander `logs\performance.csv`.
+  La cause du doublon n'est pas prouvée. Si l'image saccade encore, demander `logs\performance.csv`.
 - Toujours dire clairement ce qui est vérifié ici et ce qui ne l'est pas.
 
 ## Conventions
