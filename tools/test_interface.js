@@ -30,7 +30,7 @@ const check = (name, cond, detail = '') => { n++; if (!cond) failed++; console.l
   await api('/api/show', { action: 'stop' }); await api('/api/show', { action: 'scenario', id: 'ETOILES' });
   await api('/api/scripte', { on: true, volume: 80, replays: true });
   await p.goto(base + '/'); await p.waitForTimeout(2500);
-  check('version 1.8 servie', (await state()).version === '1.8');
+  check('version 1.9 servie', (await state()).version === '1.9');
   check('personnages réalistes demandés par défaut (réglage automatique)', (await state()).render.people === 'real' && (await state()).render.people_auto === true);
   await p.waitForFunction(() => document.querySelector('#sPeople') && true); await p.waitForTimeout(1500);
   check('décompte à l\'arrêt : « Prêt »', (await text('#cdLabel')).startsWith('Prêt'), await text('#cdLabel'));
