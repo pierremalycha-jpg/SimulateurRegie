@@ -152,7 +152,55 @@ function PUB(t) {
   veil(eio(seg(t, T.adEnd - 0.2, T.adEnd)));
 }
 
-const CLIPS = { GENERIQUE, GENERIQUE_FIN, PUB };
+// ---------- REPORTAGE « Les veilleurs de la nuit » ----------
+// Plans Higgsfield (MAGI-2) : vol vers l'observatoire / ouverture de la coupole devant les visiteurs / interview
+// (lèvres synchronisées) / vallée dont l'éclairage s'éteint (≈ 4,5 à 7 s dans le plan) / silhouettes sous la Voie lactée.
+const REP = { coupole: 10.16, itw: 17.84, vallee: 30.0, ciel: 42.48, dur: 50.72 };
+// dégradé sombre en bas à gauche (lisibilité des titres)
+function shadeBL(a) {
+  if (a <= 0) return;
+  c.save(); const g = c.createLinearGradient(0, H, 0, H - 420);
+  g.addColorStop(0, `rgba(0,0,8,${0.65 * a})`); g.addColorStop(1, 'rgba(0,0,8,0)');
+  c.fillStyle = g; c.fillRect(0, H - 420, W, 420); c.restore();
+}
+// synthé (nom + fonction) : barre jaune puis bandeau qui se déroule
+function lower(l1, l2, a) {
+  if (a <= 0) return;
+  const k = eo(a);
+  c.save(); c.globalAlpha = cl(a * 1.5);
+  c.fillStyle = '#ffd23f'; c.fillRect(120, 842, 12, 128 * k);
+  c.fillStyle = 'rgba(8,12,30,0.85)'; c.fillRect(132, 842, 880 * k, 128);
+  c.beginPath(); c.rect(132, 842, 880 * k, 128); c.clip();
+  txt(l1, 166, 898, 52, { weight: 800, align: 'left' });
+  txt(l2, 166, 948, 32, { weight: 400, align: 'left', color: '#c6d6ff' });
+  c.restore();
+}
+function REPORTAGE(t) {
+  veil(1 - seg(t, 0, 0.5));
+  // plan 1 : titre du reportage
+  const a = Math.min(eo(seg(t, 0.5, 1.2)), 1 - eio(seg(t, 5.0, 5.6)));
+  if (a > 0) {
+    shadeBL(a);
+    c.save(); c.globalAlpha = a; c.fillStyle = '#ffd23f'; c.fillRect(120, 800, 14, 150); c.restore();
+    txt('LES VEILLEURS DE LA NUIT', 165, 870, 78, { weight: 800, align: 'left', alpha: a, ls: 3, shadow: 18, glowCol: 'rgba(0,0,0,0.9)' });
+    txt('Observatoire du Pic des Aigles — 1 800 m', 165, 932, 40, { weight: 400, align: 'left', alpha: a, color: '#c6d6ff', shadow: 14, glowCol: 'rgba(0,0,0,0.9)' });
+  }
+  // plan 3 : synthé de l'interviewée
+  const u = t - REP.itw;
+  lower('Nadia FERRAND', 'Présidente du club d\'astronomie du Pic des Aigles', Math.min(seg(u, 0.8, 1.4), 1 - seg(u, 7.5, 8.1)));
+  // plan 4 : la vallée vient de s'éteindre
+  const v = t - REP.vallee, b = Math.min(eo(seg(v, 7.0, 7.6)), 1 - eio(seg(v, 11.6, 12.2)));
+  if (b > 0) {
+    shade(W / 2, 150, 760, 110, b);
+    txt('Extinction de l\'éclairage public de 23 h à 5 h', W / 2, 150, 44, { weight: 500, alpha: b, color: '#dbe6ff', shadow: 16, glowCol: 'rgba(0,0,0,0.9)' });
+  }
+  // plan 5 : signature puis fondu au noir
+  const w = t - REP.ciel, d = REP.dur - REP.ciel, s = Math.min(eo(seg(w, d - 3.3, d - 2.7)), 1 - eio(seg(w, d - 1.3, d - 0.9)));
+  if (s > 0) txt('Un reportage de la rédaction de Plein Cadre', W / 2, 1040, 34, { weight: 500, alpha: s, color: '#c6d6ff', shadow: 14, glowCol: 'rgba(0,0,0,0.95)' });
+  veil(eio(seg(w, d - 1.2, d - 0.15)));
+}
+
+const CLIPS = { GENERIQUE, GENERIQUE_FIN, PUB, REPORTAGE };
 window.renderFrame = (clip, t) => { c.clearRect(0, 0, W, H); CLIPS[clip](t); return cv.toDataURL('image/png'); };
 </script>
 </body></html>

@@ -33,7 +33,8 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   lecteur média. `agents.go` : agents Déroulement / Ressources (niveau de détail `foot_detail` 0-3) /
   Superviseur, notes dans `logs/agents.csv`. `.claude/agents/` : les mêmes rôles pour les relectures de code.
 - `content/` : fabrication des contenus (voix, musiques, clips). Voix et habillage générés avec Higgsfield
-  dans `content/higgsfield/` (voir `SOURCES.md`). `build/medias/` : voix et clips livrés.
+  dans `content/higgsfield/` (voir `SOURCES.md`) ; depuis la 1.7, tous les clips (génériques, pub, reportage) sont des vidéos
+  Higgsfield montées par `content/render_habillage.js` + `habillage.html` (`render_clips.js` ne sert plus). `build/medias/` : voix et clips livrés.
 - `tools/bench.js` : banc de mesure du moteur 3D sur rendu logiciel ; `tools/benchfoot.js` : idem pour le
   football (simulateur lancé à côté).
 
@@ -44,7 +45,11 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 - Essai local sans Windows : `REGIESIM_DIR=<dossier avec medias/> REGIESIM_NOBROWSER=1 build/regiesim-linux`,
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
-## État (2 décembre 2026)
+## État (3 décembre 2026)
+- Version 1.7 : reportage « Les veilleurs de la nuit » refait avec Higgsfield (5 plans MAGI-2, interview aux lèvres
+  synchronisées par `sync_so`, musique ElevenLabs Music), même durée 50,72 s et mêmes instants de voix ; réplique
+  `REPORTAGE_ITW` régénérée (même voix « Ines »). Mise à jour en régie : remplacer `medias\CLIPS\REPORTAGE.mp4`.
+  Pas de nouveau réglage (configVersion inchangé).
 - Version 1.6 (football) : entrée des joueurs (66 s avant le coup d'envoi), ralentis sans volet (image figée
   1 s au début et à la fin, la transition est faite au mélangeur), commentaires (57 phrases Eleven v4 via Higgsfield,
   voix « Andre » et « Julian », `content/commentaire/`, `medias/COMMENTAIRE`, couche 24, `footcomment.go`),

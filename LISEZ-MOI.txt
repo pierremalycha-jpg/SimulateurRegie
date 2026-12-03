@@ -1,5 +1,10 @@
-RÉGIESIM 1.6 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 1.7 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
+
+NOUVEAU EN 1.7 : le reportage « Les veilleurs de la nuit » est refait en vraies
+images (vidéos générées avec Higgsfield, comme le générique et la pub) ; la
+bénévole interviewée parle à l'image, lèvres synchronisées. Même durée, mêmes
+tops : rien ne change dans le déroulé de l'émission.
 
 NOUVEAU EN 1.6 (football) : entrée des joueurs avant le coup d'envoi,
 commentaires du match selon les actions, ralentis sans volet (la transition se
@@ -359,8 +364,9 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 9. À SAVOIR
 -----------
   - Mise à jour depuis une version précédente : remplacer RegieSim.exe, ce fichier,
-    et copier le dossier « medias\COMMENTAIRE » (nouveau en 1.6 : les
-    commentaires du football). Depuis une version antérieure à la 1.4, remplacer
+    et le fichier « medias\CLIPS\REPORTAGE.mp4 » (nouveau reportage en 1.7).
+    Depuis une version antérieure à la 1.6, copier aussi le dossier
+    « medias\COMMENTAIRE » (les commentaires du football). Depuis une version antérieure à la 1.4, remplacer
     aussi « medias\ETOILES » et « medias\CLIPS » (voix, reportage, génériques
     et pub refaits en 1.4). Vos réglages, votre plan de plateau,
     le dossier casparcg et vos propres scénarios sont conservés ; les réglages sont
