@@ -4,11 +4,199 @@
 <meta charset="utf-8">
 <title>RégieSim</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="menu/anneau.png">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="menu.css">
 </head>
 <body>
+<!-- ===== Menu principal (écran d'accueil) : par-dessus la régie, qui continue de tourner derrière ===== -->
+<div id="home" class="home open" data-view="main">
+  <div class="home-bg" aria-hidden="true"><img src="menu/plateau.jpg" alt=""><div class="veil"></div></div>
+  <img class="home-logo" src="menu/logo-bts-sombre.png" alt="BTS Audiovisuel — Lycée Henri Martin">
+
+  <section class="hv hv-main" data-v="main" aria-labelledby="homeTitle">
+    <div class="home-hero">
+      <p class="eyebrow">Simulateur de régie multicaméra</p>
+      <h1 id="homeTitle">RégieSim</h1>
+      <p class="lede">Un plateau de télévision et un match de football virtuels, envoyés sur quatre sorties SDI. Vos élèves réalisent l'émission au mélangeur.</p>
+    </div>
+    <nav class="home-menu" id="homeMenu" aria-label="Menu principal">
+      <button data-go="resume" id="homeResume" hidden data-hint="Retourner aux écrans de la régie, sans rien changer.">Reprendre la régie<small id="homeResumeSub"></small></button>
+      <button data-go="scenarios" id="homeNew" data-hint="Choisir l'émission à réaliser : le magazine « Plein Cadre » ou un match de football.">Nouvelle séance</button>
+      <button data-go="guide" data-hint="Le principe, le câblage, le conducteur, les caméras, le football et les raccourcis, en six étapes.">Comment ça marche</button>
+      <button data-go="settings" data-hint="Sorties SDI, son, qualité de l'image, dossier de CasparCG.">Réglages</button>
+      <button data-go="about" data-hint="Version, crédits et licences.">À propos</button>
+      <button data-go="quit" data-hint="Arrêter le simulateur et couper les sorties SDI.">Quitter</button>
+    </nav>
+    <p class="home-hint" id="homeHint" aria-live="polite"></p>
+  </section>
+
+  <section class="hv" data-v="scenarios" aria-labelledby="scTitle">
+    <div class="hv-head">
+      <button class="back" data-go="main" title="Revenir au menu (Échap)"><span aria-hidden="true">‹</span> Menu</button>
+      <div><p class="eyebrow">Nouvelle séance</p><h2 id="scTitle">Choisissez une émission</h2></div>
+    </div>
+    <div class="cards" id="homeCards"></div>
+    <p class="hv-note">La régie s'ouvre émission à l'arrêt : vous la lancez quand les élèves sont prêts, avec le bouton « Lancer l'émission » ou la barre d'espace.</p>
+  </section>
+
+  <section class="hv" data-v="guide" aria-labelledby="guideTitle">
+    <div class="hv-head">
+      <button class="back" data-go="main" title="Revenir au menu (Échap)"><span aria-hidden="true">‹</span> Menu</button>
+      <div><p class="eyebrow">Comment ça marche</p><h2 id="guideTitle">Le principe</h2></div>
+      <span class="step" id="guideStep">1 / 6</span>
+    </div>
+    <div class="slides" id="slides">
+      <article class="slide" data-title="Le principe">
+        <figure class="ill">
+          <svg viewBox="0 0 480 300" role="img" aria-label="Quatre sources vers le mélangeur">
+            <g font-size="15" font-weight="600" text-anchor="middle">
+              <rect x="20" y="28" width="120" height="44" rx="12" fill="#ffd23f22" stroke="#ffd23f"/><text x="80" y="55" fill="#ffd23f">CAM 1</text>
+              <rect x="20" y="94" width="120" height="44" rx="12" fill="#3fd9c422" stroke="#3fd9c4"/><text x="80" y="121" fill="#3fd9c4">CAM 2</text>
+              <rect x="20" y="160" width="120" height="44" rx="12" fill="#ff7ad122" stroke="#ff7ad1"/><text x="80" y="187" fill="#ff7ad1">CAM 3</text>
+              <rect x="20" y="226" width="120" height="44" rx="12" fill="#58b7ff22" stroke="#58b7ff"/><text x="80" y="253" fill="#58b7ff">MÉDIA</text>
+            </g>
+            <g fill="none" stroke="#ffffff40" stroke-width="2"><path d="M140 50 C200 50 200 150 248 150"/><path d="M140 116 C200 116 200 150 248 150"/><path d="M140 182 C200 182 200 150 248 150"/><path d="M140 248 C200 248 200 150 248 150"/></g>
+            <rect x="248" y="104" width="110" height="92" rx="16" fill="#ffffff14" stroke="#ffffff80"/>
+            <text x="303" y="146" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Mélangeur</text><text x="303" y="166" fill="#ffffff99" font-size="12" text-anchor="middle">les élèves</text>
+            <path d="M358 150 H400" stroke="#ff453a" stroke-width="3"/>
+            <rect x="400" y="124" width="62" height="52" rx="12" fill="#ff453a"/><text x="431" y="156" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">PGM</text>
+          </svg>
+        </figure>
+        <div class="txt">
+          <h3>Une vraie émission, sans plateau</h3>
+          <p>RégieSim fabrique les images d'une émission : trois caméras virtuelles et un lecteur média. Chaque source sort sur sa propre sortie SDI, comme les caméras d'un vrai plateau.</p>
+          <p>Au mélangeur, les élèves choisissent le plan à l'antenne. Le simulateur, lui, ne coupe jamais : <b>c'est la réalisation des élèves qui fait l'émission.</b></p>
+          <ul class="facts"><li><b>CAM 1</b> plan large</li><li><b>CAM 2</b> champ</li><li><b>CAM 3</b> contre-champ</li><li><b>MÉDIA</b> génériques, reportage, pub — et le son</li></ul>
+        </div>
+      </article>
+      <article class="slide" data-title="Le câblage">
+        <figure class="ill"><ul class="sdi" id="guideSdi"></ul></figure>
+        <div class="txt">
+          <h3>Quatre sorties SDI vers le mélangeur</h3>
+          <p>La carte Blackmagic DeckLink envoie les quatre flux en <b>1080i50</b>. Ci-contre, le câblage actuel, tel qu'il est enregistré dans les réglages.</p>
+          <p>Tout le son (voix du plateau et médias) est embarqué sur la sortie du <b>MÉDIA</b> : un seul désembarqueur suffit.</p>
+          <p class="tip">Pour vérifier quel flux arrive sur quelle entrée du mélangeur : dans la régie, volet « Contrôle des liaisons », cochez « Identification des sources ».</p>
+        </div>
+      </article>
+      <article class="slide" data-title="Le conducteur">
+        <figure class="ill">
+          <div class="mock">
+            <div class="mock-cd blue"><span>Reportage dans</span><b>00:30</b></div>
+            <div class="mock-cd orange"><span>Reportage dans</span><b>00:08</b></div>
+            <div class="mock-cd red"><span>Reportage dans</span><b>00:03</b></div>
+            <div class="mock-cond"><i class="c1"></i><span>Claire</span>« Bonsoir et bienvenue… »</div>
+            <div class="mock-cond"><i class="c3"></i><span>Marc</span>« Merci de m'accueillir. »</div>
+            <div class="mock-cond"><i class="cm"></i><span>MÉDIA</span>Reportage — 0:50</div>
+          </div>
+        </figure>
+        <div class="txt">
+          <h3>Le conducteur donne le rythme</h3>
+          <p>Lancez l'émission (bouton <b>Lancer</b> ou <kbd>Espace</kbd>) : le conducteur défile, réplique après réplique, média après média. Un clic sur une séquence y revient.</p>
+          <p>Le bandeau de décompte prévient avant chaque média : <span class="dot blue"></span> à venir, <span class="dot orange"></span> moins de 10 secondes, <span class="dot red"></span> moins de 5 secondes.</p>
+          <p>La <b>scripte</b> annonce les décomptes à voix haute — « Reportage dans trente secondes… trois, deux, un, top ! » — uniquement sur ce PC, jamais dans les sorties.</p>
+        </div>
+      </article>
+      <article class="slide" data-title="Les caméras du plateau">
+        <figure class="ill">
+          <svg viewBox="0 0 480 300" role="img" aria-label="Plan du plateau vu de dessus">
+            <rect x="10" y="10" width="460" height="280" rx="18" fill="#ffffff08" stroke="#ffffff22"/>
+            <rect x="10" y="10" width="460" height="104" rx="18" fill="#ff453a10"/>
+            <line x1="24" y1="114" x2="456" y2="114" stroke="#ff453a" stroke-width="2" stroke-dasharray="8 6"/>
+            <text x="28" y="104" fill="#ff8a84" font-size="13">ligne des 180°</text>
+            <rect x="170" y="70" width="140" height="26" rx="8" fill="#d9d6cf"/>
+            <circle cx="200" cy="60" r="13" fill="#9c2440" stroke="#fff" stroke-width="2"/><text x="200" y="40" fill="#fff" font-size="13" text-anchor="middle">Claire</text>
+            <circle cx="280" cy="60" r="13" fill="#24406e" stroke="#fff" stroke-width="2"/><text x="280" y="40" fill="#fff" font-size="13" text-anchor="middle">Marc</text>
+            <polygon points="240,250 150,60 330,60" fill="#ffd23f" opacity=".12"/><rect x="226" y="242" width="28" height="20" rx="4" fill="#ffd23f"/><text x="240" y="282" fill="#ffd23f" font-size="13" font-weight="700" text-anchor="middle">1</text>
+            <polygon points="380,200 190,40 220,82" fill="#3fd9c4" opacity=".16"/><rect x="368" y="192" width="28" height="20" rx="4" fill="#3fd9c4" transform="rotate(40 382 202)"/><text x="410" y="230" fill="#3fd9c4" font-size="13" font-weight="700">2</text>
+            <polygon points="100,200 290,40 260,82" fill="#ff7ad1" opacity=".16"/><rect x="84" y="192" width="28" height="20" rx="4" fill="#ff7ad1" transform="rotate(-40 98 202)"/><text x="62" y="230" fill="#ff7ad1" font-size="13" font-weight="700">3</text>
+          </svg>
+        </figure>
+        <div class="txt">
+          <h3>Placez et cadrez les caméras</h3>
+          <p>Sur le plan du plateau, faites glisser une caméra pour la déplacer, et son point de visée pour la cadrer. Réglez la focale et la valeur de plan : large, taille, poitrine, gros plan.</p>
+          <p>Restez du bon côté de la <b>ligne des 180°</b> : la franchir casse les raccords de regard entre Claire et Marc. Un avertissement s'affiche si cela arrive.</p>
+          <p class="tip">Les touches <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> sélectionnent une caméra.</p>
+        </div>
+      </article>
+      <article class="slide" data-title="Le football">
+        <figure class="ill">
+          <svg viewBox="0 0 480 300" role="img" aria-label="Terrain de football et quatre caméras">
+            <rect x="30" y="40" width="420" height="220" rx="10" fill="#2f8f4e"/>
+            <g fill="none" stroke="#ffffffb0" stroke-width="2"><rect x="40" y="50" width="400" height="200"/><line x1="240" y1="50" x2="240" y2="250"/><circle cx="240" cy="150" r="32"/><rect x="40" y="100" width="44" height="100"/><rect x="396" y="100" width="44" height="100"/></g>
+            <circle cx="300" cy="128" r="5" fill="#fff"/>
+            <g font-size="13" font-weight="700" text-anchor="middle">
+              <rect x="222" y="270" width="36" height="22" rx="5" fill="#ffd23f"/><text x="240" y="286" fill="#111">1</text>
+              <rect x="282" y="270" width="36" height="22" rx="5" fill="#3fd9c4"/><text x="300" y="286" fill="#111">2</text>
+              <rect x="162" y="270" width="36" height="22" rx="5" fill="#ff7ad1"/><text x="180" y="286" fill="#111">3</text>
+              <rect x="222" y="10" width="36" height="22" rx="5" fill="#9fe870"/><text x="240" y="26" fill="#111">4</text>
+            </g>
+            <line x1="300" y1="270" x2="300" y2="136" stroke="#3fd9c4" stroke-width="2" stroke-dasharray="5 5"/>
+            <rect x="330" y="60" width="104" height="26" rx="6" fill="#141820e6"/><text x="382" y="78" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">OPC 1-0 ACC</text>
+          </svg>
+        </figure>
+        <div class="txt">
+          <h3>Un match que personne ne connaît</h3>
+          <p>Le match est <b>tiré au sort</b> : buts, fautes, corners, cartons… rien n'est prévisible. Quatre cadreurs automatiques suivent le jeu, et les quatre sorties deviennent quatre caméras.</p>
+          <ul class="facts"><li><b>CAM 1</b> plan large</li><li><b>CAM 2</b> serré sur l'action</li><li><b>CAM 3</b> ralentis</li><li><b>CAM 4</b> bord terrain et bancs</li></ul>
+          <p>Score et chrono sont incrustés sur les quatre images. Dès que « RALENTI » apparaît sur la CAM 3, à vous de le prendre au bon moment.</p>
+        </div>
+      </article>
+      <article class="slide" data-title="Raccourcis et dépannage">
+        <figure class="ill">
+          <div class="keys-grid">
+            <div><kbd class="big">Espace</kbd><span>Lancer, pause, reprendre</span></div>
+            <div><kbd>←</kbd><kbd>→</kbd><span>Séquence précédente / suivante</span></div>
+            <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><span>Choisir une caméra</span></div>
+            <div><kbd>S</kbd><span>Scripte (décomptes)</span></div>
+            <div><kbd>E</kbd><span>Écoute du programme</span></div>
+            <div><kbd>J</kbd><span>Journal</span></div>
+            <div><kbd>?</kbd><span>Aide-mémoire</span></div>
+          </div>
+        </figure>
+        <div class="txt">
+          <h3>Les bons réflexes</h3>
+          <p>La note de <b>fluidité sur 10</b>, en haut de la régie, dit si le PC suit. En dessous de 7, l'agent « Ressources » allège l'image de lui-même.</p>
+          <p>En cas de souci : <b>Journal</b> (touche <kbd>J</kbd>) puis « Enregistrer un rapport (zip) ». Copiez ce fichier sur une clé USB pour l'assistance.</p>
+          <p class="tip">La remise à zéro et « Quitter » n'ont pas de raccourci, et demandent une confirmation pendant l'émission.</p>
+        </div>
+      </article>
+    </div>
+    <div class="slide-nav">
+      <button id="guidePrev" class="pill-btn ghost">Précédent</button>
+      <div class="dots" id="guideDots" role="tablist" aria-label="Étapes"></div>
+      <button id="guideNext" class="pill-btn">Suivant</button>
+    </div>
+  </section>
+
+  <section class="hv hv-about" data-v="about" aria-labelledby="aboutTitle">
+    <div class="hv-head">
+      <button class="back" data-go="main" title="Revenir au menu (Échap)"><span aria-hidden="true">‹</span> Menu</button>
+      <div><p class="eyebrow">À propos</p><h2 id="aboutTitle">RégieSim <span id="aboutVersion"></span></h2></div>
+    </div>
+    <div class="about">
+      <img src="menu/logo-bts-sombre.png" alt="BTS Audiovisuel — Lycée Henri Martin">
+      <p class="lede">Simulateur de plateau conçu pour les étudiants du BTS Audiovisuel du lycée Henri Martin : s'entraîner à la réalisation multicaméra, au conducteur et aux tops, sans installer ni caméras ni lumière.</p>
+      <dl class="credits">
+        <dt>Sortie SDI</dt><dd>CasparCG Server (GPL v3), à copier depuis votre installation</dd>
+        <dt>Rendu 3D</dt><dd>three.js (licence MIT)</dd>
+        <dt>Personnages</dt><dd>Microsoft Rocketbox Avatar Library (licence MIT)</dd>
+        <dt>Voix</dt><dd>ElevenLabs (Eleven v4), générées avec Higgsfield</dd>
+        <dt>Clips</dt><dd>vidéos générées avec Higgsfield ; émission, clubs et personnages fictifs</dd>
+        <dt>Police</dt><dd>Inter (SIL Open Font License)</dd>
+      </dl>
+    </div>
+  </section>
+
+  <footer class="home-foot">
+    <span id="homeStatus" class="hstatus"><i></i><span>Connexion au simulateur…</span></span>
+    <span id="homeOuts" class="houts"></span>
+    <span class="grow"></span>
+    <span class="hkeys"><kbd>↑</kbd><kbd>↓</kbd> choisir · <kbd>Entrée</kbd> valider · <kbd>Échap</kbd> retour</span>
+  </footer>
+</div>
 <header>
-  <div class="brand"><span class="dot"></span>RégieSim <small>simulateur de plateau</small></div>
+  <button id="btnMenu" class="brand" title="Revenir au menu principal (choix de l'émission, explications)"><img src="menu/anneau.png" alt="">RégieSim <small>menu</small></button>
   <label class="scen">Émission <select id="scenario"></select></label>
   <div class="spacer"></div>
   <div id="outs" class="outs" title="État des sorties SDI"></div>
@@ -178,6 +366,7 @@
       <tr><td><kbd>J</kbd></td><td>Ouvrir le Journal</td></tr>
       <tr><td><kbd>?</kbd></td><td>Cette aide</td></tr>
     </table>
+    <p class="help">Le bouton « RégieSim menu », en haut à gauche, ramène au menu principal (choix de l'émission, « Comment ça marche ») : l'émission et les sorties SDI continuent pendant ce temps.</p>
     <p class="help">La remise à zéro et « Quitter » n'ont volontairement pas de raccourci. Une confirmation est demandée quand l'émission est en cours.</p>
     <p class="help">Le bandeau coloré sous la barre de temps est le décompte : bleu = à venir, orange = moins de 10 secondes, rouge = moins de 5 secondes. La scripte dit la même chose à voix haute.</p>
     <p class="help" id="helpVersion"></p>
