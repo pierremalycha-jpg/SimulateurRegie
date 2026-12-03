@@ -117,7 +117,7 @@ function start(firstState) {
     throw e;
   }
   // décor de l'émission en cours (le plan des caméras envoyé par le simulateur dit lequel)
-  studio = new Studio({ set: firstState && firstState.layout && firstState.layout.set });
+  studio = new Studio({ set: firstState && firstState.layout && firstState.layout.set, cam: id });
   studio.attachRenderer(renderer);
   const peopleReady = applyPeople(firstState);
   try {
@@ -190,7 +190,7 @@ function useSet(name) {
   name = name === 'horschamp' ? name : 'pleincadre';
   if (studio.setName === name) return;
   studio.dispose();
-  studio = new Studio({ set: name });
+  studio = new Studio({ set: name, cam: id });
   studio.attachRenderer(renderer);
   window.__studio = studio;
   if (state && state.layout) studio.setLayout(state.layout);

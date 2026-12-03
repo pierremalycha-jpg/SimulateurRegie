@@ -150,6 +150,7 @@ func (s *Show) scan() {
 			sc.ID = d.Name()
 		}
 		s.retime(&sc)
+		s.checkFiles(&sc, filepath.Join(s.app.medias, d.Name()))
 		s.scenarios[sc.ID] = &sc
 		s.order = append(s.order, sc.ID)
 	}
@@ -163,6 +164,37 @@ func (s *Show) scan() {
 	}
 	s.order = append(s.order, footID)
 	log.Printf("Contenus : %d scénario(s), %d clip(s) média.", len(s.order), len(s.clips))
+}
+
+// checkFiles signale dans le Journal les images d'une émission qui manquent (sommaire, fond du duplex) : sans elles,
+// la caméra du duplex montre la correspondante à la place de l'image, sans autre avertissement.
+func (s *Show) checkFiles(sc *Scenario, dir string) {
+	var miss []string
+	seen := map[string]bool{}
+	need := func(name string) {
+		if name == "" || seen[name] {
+			return
+		}
+		seen[name] = true
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			miss = append(miss, name)
+		}
+	}
+	for _, it := range sc.Items {
+		if it.Type == "image" {
+			need(it.File + ".jpg")
+		}
+	}
+	var dp struct {
+		Background string `json:"background"`
+	}
+	if len(sc.Duplex) > 0 && json.Unmarshal(sc.Duplex, &dp) == nil {
+		need(dp.Background)
+	}
+	if len(miss) > 0 && s.app.caspar != nil {
+		s.app.caspar.note("ATTENTION : émission %s, image(s) absente(s) du dossier medias\\%s : %s. Recopier ce dossier depuis la clé USB.",
+			sc.ID, filepath.Base(dir), strings.Join(miss, ", "))
+	}
 }
 
 func (s *Show) clip(name string) *Clip {
@@ -294,7 +326,11 @@ func (s *Show) Snapshot() map[string]any {
 	if s.cur != nil {
 		kind, rev = s.cur.Kind, s.cur.Rev
 	}
-	return map[string]any{"scenario": id, "status": s.status, "t": s.t, "epoch0": s.epoch0, "duration": dur, "kind": kind, "rev": rev}
+	set := "pleincadre" // décor du plateau (lu sous le même verrou que le scénario, voir stateJSON)
+	if s.cur != nil && s.cur.Kind != "foot" {
+		set = setName(s.cur.Set)
+	}
+	return map[string]any{"scenario": id, "status": s.status, "t": s.t, "epoch0": s.epoch0, "duration": dur, "kind": kind, "rev": rev, "set": set}
 }
 
 func (s *Show) MediaSnapshot() MediaState { s.mu.Lock(); defer s.mu.Unlock(); return s.media }

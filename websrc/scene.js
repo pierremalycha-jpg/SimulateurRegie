@@ -554,24 +554,43 @@ function buildSet(scene, showName, setName = 'pleincadre') {
     g.add(cone); noDepth.push(cone); soft.push(cone);
   });
   // lieu du duplex (Hors Champ) : photo du port en fond, loin derrière la correspondante
-  const backdrop = setName === 'horschamp' ? buildDuplex(g) : null;
+  const backdrop = setName === 'horschamp' ? buildDuplex(g, decal, blob) : null;
   return { g, reflectors, noDepth, soft, backdrop };
 }
 
 // Fond du duplex : la photographie du port (medias/<émission>/duplex_fond.jpg, chargée par Studio.setScenario) sur un
 // grand panneau à 10 m derrière la correspondante, placé pour que l'horizon de la photo soit à hauteur d'œil.
 // En attendant la photo, un ciel de crépuscule sur une eau sombre.
+// Pour qu'un plan très large (focale courte, caméra reculée) ne montre jamais de vide, le panneau est 3 fois plus large
+// et 2 fois plus haut que la photo, prolongée en miroir sur les côtés et vers le haut (MirroredRepeatWrapping), et la
+// correspondante se tient sur un grand quai pavé. Tout est dans le précalcul : rien de plus à chaque image.
 const BACKDROP = { dist: 10, w: 16, eye: 0.62 }; // eye : hauteur de l'horizon dans la photo (0 en haut, 1 en bas)
-function buildDuplex(g) {
-  const tex = canvasTex(512, 288, (c, w, h) => {
+export function backdropTex(t) { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; return t; }
+function buildDuplex(g, decal, blob) {
+  const tex = backdropTex(canvasTex(512, 288, (c, w, h) => {
     const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2a3a66'); gr.addColorStop(0.55, '#8a6a8a'); gr.addColorStop(0.62, '#3a4a66'); gr.addColorStop(1, '#2a2a30');
     c.fillStyle = gr; c.fillRect(0, 0, w, h);
-  });
-  const H = BACKDROP.w * 9 / 16;
+  }));
+  const H = BACKDROP.w * 9 / 16, bottom = 1.5 + (BACKDROP.eye - 0.5) * H - H / 2;
+  const geo = new THREE.PlaneGeometry(BACKDROP.w * 3, H * 2), uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3 - 1, uv.getY(i) * 2); // photo au centre, en bas
   // (couleur un peu réduite : la photo passe ensuite par la même courbe que le décor, qui l'éclaircit)
-  const m = mesh(new THREE.PlaneGeometry(BACKDROP.w, H), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.85, 0.85, 0.85) }), g,
-    DUPLEX_AT.x, 1.5 + (BACKDROP.eye - 0.5) * H, DUPLEX_AT.z - BACKDROP.dist);
+  const m = mesh(geo, new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.85, 0.85, 0.85) }), g,
+    DUPLEX_AT.x, bottom + H, DUPLEX_AT.z - BACKDROP.dist);
   m.castShadow = false;
+  // quai : dalles de granit sombre, de la photo jusque loin derrière la caméra
+  const quai = canvasTex(512, 512, (c, w, h) => {
+    c.fillStyle = '#2e2a26'; c.fillRect(0, 0, w, h);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
+      const v = 44 + ((x * 37 + y * 53) % 11); c.fillStyle = `rgb(${v + 8},${v + 3},${v - 3})`;
+      c.fillRect(x * 128 + (y % 2) * 64 + 3, y * 64 + 3, 122, 58);
+    }
+  });
+  quai.wrapS = quai.wrapT = THREE.RepeatWrapping; quai.repeat.set(30, 20);
+  const floor = mesh(new THREE.PlaneGeometry(60, 40), std(0xffffff, { map: quai, roughness: 0.8 }), g, DUPLEX_AT.x, 0, DUPLEX_AT.z + 10 - BACKDROP.dist);
+  floor.rotation.x = -Math.PI / 2; floor.castShadow = false;
+  // ombre de contact sous la correspondante (les ombres du plateau ne vont pas jusqu'ici)
+  decal(blob('0,0,0', 0.55), 1.1, 1.1, DUPLEX_AT.x, 0.004, DUPLEX_AT.z);
   return m;
 }
 
@@ -677,6 +696,7 @@ export class Studio {
   // opts.set : décor ('pleincadre' par défaut, ou 'horschamp')
   constructor(opts = {}) {
     this.setName = SETS[opts.set] ? opts.set : 'pleincadre';
+    this.only = opts.cam || 0; // page d'une seule caméra (cam.html) : 0 = toutes (interface)
     this.opts = { showName: THEMES[this.setName].name, ...opts };
     const S = this.def = setOf(this.setName);
     // décor : rendu seulement au précalcul
@@ -778,7 +798,7 @@ export class Studio {
     if (this.hdrDraft) { this.hdrDraft.dispose(); this.hdrDraft = null; }
     for (const r of this.reflectors) r.getRenderTarget().dispose();
     for (const a of Object.values(this.avatars)) a.releaseGpu(); // pendant le football, les personnages du plateau ne gardent rien sur la carte graphique
-    for (const t of Object.values(this.stills)) if (t.tex) t.tex.dispose();
+    for (const t of Object.values(this.stills)) { if (t.tex) t.tex.dispose(); t.gpu = false; }
     if (this.backdrop && this.backdrop.material.map) this.backdrop.material.map.dispose();
   }
 
@@ -791,7 +811,10 @@ export class Studio {
       for (const mat of [].concat(m.material || [])) if (!seen.has(mat)) { seen.add(mat); if (mat.map) mat.map.dispose(); if (mat.emissiveMap) mat.emissiveMap.dispose(); mat.dispose(); }
     });
     free(this.scene); free(this.live);
+    this.quad.geometry.dispose();
+    for (const m of [this.blitMat, this.brightMat, this.blurMat, this.toneLite, this.toneMat, this.stillMat, this.depthOnly]) m.dispose();
     for (const t of Object.values(this.stills)) t.dead = true;
+    this.backdrop = null; this.dead = true;
   }
 
   // Place d'une caméra dans la scène : la caméra du duplex est comptée depuis la correspondante
@@ -879,17 +902,20 @@ export class Studio {
     this.lines = sc ? sc.items.filter((i) => i.type === 'line') : [];
     this.medias = sc ? sc.items.filter((i) => i.type === 'media') : [];
     // images pleines de la caméra du duplex (sommaire) et fond du duplex : dans le dossier de l'émission
-    this.images = this.def.duplexCam && sc ? sc.items.filter((i) => i.type === 'image') : [];
+    // (seulement pour la page de cette caméra, ou pour l'interface : les autres caméras ne voient pas le duplex)
+    const dup = this.def.duplexCam, mine = dup && (!this.only || this.only === dup);
+    this.images = mine && sc ? sc.items.filter((i) => i.type === 'image') : [];
     const dir = sc ? `/medias/${encodeURIComponent(sc.id)}/` : '';
     for (const im of this.images) if (!this.stills[im.file]) this.loadStill(im.file, dir + encodeURIComponent(im.file) + '.jpg');
     const bg = sc && sc.duplex && sc.duplex.background;
-    if (this.backdrop && bg && this.backdropUrl !== dir + bg) {
+    if (mine && this.backdrop && bg && this.backdropUrl !== dir + bg) {
       this.backdropUrl = dir + bg;
       new THREE.TextureLoader().load(this.backdropUrl, (t) => {
-        if (!this.backdrop) return;
-        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        if (this.dead || !this.backdrop) { t.dispose(); return; }
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; backdropTex(t);
         const old = this.backdrop.material.map; this.backdrop.material.map = t; this.backdrop.material.needsUpdate = true; if (old) old.dispose();
-        this.rev++; this.lastMove = -1e9; for (const v of Object.values(this.views)) v.key = null; // décor du duplex à refaire
+        // seule la vue du duplex est à refaire (les autres gardent leur clé et ne sont pas recalculées)
+        this.rev++; this.lastMove = -1e9; if (this.views[dup]) this.views[dup].key = null;
       }, undefined, () => console.warn('Fond du duplex introuvable : ' + this.backdropUrl));
     }
     // moments où la correspondante est « à l'antenne » : de la question qui la lance à sa dernière réponse
@@ -902,7 +928,7 @@ export class Studio {
   }
 
   loadStill(file, url) {
-    const st = this.stills[file] = { tex: null };
+    const st = this.stills[file] = { tex: null, gpu: false };
     new THREE.TextureLoader().load(url, (t) => {
       if (st.dead) { t.dispose(); return; }
       // recopiée sans conversion : l'image est déjà prête à afficher
@@ -923,7 +949,8 @@ export class Studio {
     const actors = this.actors(), camOf = this.def.camOf;
     // image pleine du sommaire sur la caméra du duplex
     this.still = null;
-    if (live) for (const im of this.images) if (t >= im.start && t < im.start + im.dur) this.still = im;
+    // (aussi à l'arrêt ou en pause : la caméra montre ce qui est à l'antenne à l'instant affiché)
+    if (this.scenario) for (const im of this.images) if (t >= im.start && t < im.start + im.dur) this.still = im;
     for (const key of this.keys) {
       const p = actors[key], tgt = this._look[key];
       let speak = 0, speaking = false, mode = 'idle';
@@ -1039,11 +1066,11 @@ export class Studio {
     if (!this.shadowReady || (!draft && this.shadowRev !== this.rev)) { renderer.shadowMap.needsUpdate = true; this.shadowReady = true; this.shadowRev = this.rev; }
     // 1) décor complet en lumière linéaire (anticrénelé pour la version soignée) ; les reflets du sol demandent
     //    un second rendu du décor par plan réfléchissant : seulement pour la version soignée
-    const fx = !draft && this.fx;
+    const fx = !draft && this.fx, refl = fx && camId !== this.def.duplexCam; // (le duplex est loin du sol du plateau)
     const pass = (mat, src, dst) => { mat.uniforms.tColor.value = src.texture; this.quad.material = mat; renderer.setRenderTarget(dst); renderer.render(this.quadScene, this.quadCam); };
     for (const o of this.soft) o.visible = !draft;
     for (const r of this.reflectors) r.visible = false;
-    if (fx) {
+    if (refl) {
       // image de chaque reflet : à la moitié de la définition de la vue (inutile de faire plus : elle est rendue
       // floue), avec les autres caméras du plateau ; flou plus large en hauteur, comme sur un sol brillant
       const rw = Math.ceil(w / 2), rh = Math.ceil(h / 2);
@@ -1092,7 +1119,7 @@ export class Studio {
     renderer.setRenderTarget(null);
     // les cibles intermédiaires (décor en lumière linéaire, halos, reflets) ne servent qu'ici : on les libère
     if (glow) { glow.dispose(); tmp.dispose(); }
-    if (fx) for (const r of this.reflectors) r.getRenderTarget().dispose();
+    if (refl) for (const r of this.reflectors) r.getRenderTarget().dispose();
     if (!draft) { hdr.dispose(); if (this.hdrDraft) { this.hdrDraft.dispose(); this.hdrDraft = null; } }
     v.key = this.viewKey(camId); v.keyRev = this.rev; v.draft = !!draft; v.lastDraft = performance.now();
     v.cam.copy(cam); v.cam.updateMatrixWorld();
@@ -1125,6 +1152,9 @@ export class Studio {
         this.stillOn[camId] = true; return;
       }
       if (this.stillOn[camId]) { this.stillOn[camId] = false; v.fresh = true; }
+      // images du sommaire envoyées à la carte graphique dès leur arrivée (une par image), pas à leur passage à
+      // l'antenne : sinon décodage et envoi (1920x1080) font sauter une ou deux trames juste quand on prend la CAM 3
+      for (const s of Object.values(this.stills)) if (s.tex && !s.gpu) { renderer.initTexture(s.tex); s.gpu = true; break; }
     }
     // un personnage réaliste hors du champ de cette caméra n'est pas envoyé à la carte graphique
     if (this.real) for (const k of this.keys) this.avatars[k].root.visible = v.zones.seen[k];

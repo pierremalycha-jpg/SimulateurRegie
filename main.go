@@ -287,7 +287,10 @@ func duplicateDevice(outs []Output) int {
 
 // stateJSON construit l'état complet diffusé à l'interface et aux pages caméra.
 func (a *App) stateJSON() []byte {
-	set := a.show.CurrentSet() // (avant de prendre a.mu : show a son propre verrou)
+	// état de l'émission et décor lus ensemble (avant de prendre a.mu : show a son propre verrou), pour que le plan
+	// envoyé soit toujours celui du scénario annoncé
+	show := a.show.Snapshot()
+	set, _ := show["set"].(string)
 	a.mu.Lock()
 	fps := map[string]int{}
 	for id, r := range a.render.reps {
@@ -306,7 +309,7 @@ func (a *App) stateJSON() []byte {
 		"render":    a.renderSnapshotLocked(),
 	}
 	a.mu.Unlock()
-	st["show"] = a.show.Snapshot()
+	st["show"] = show
 	st["media"] = a.show.MediaSnapshot()
 	st["scenarios"] = a.show.Scenarios()
 	st["clips"] = a.show.Clips()
