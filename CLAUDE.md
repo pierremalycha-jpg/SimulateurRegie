@@ -88,6 +88,13 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   Vérifié ici : tests Go, annonces, test_interface 51/51, check_plateau (image exacte, coût des avatars) sur les deux
   émissions, test_repli, clips (format, -19 LUFS). **Jamais vu dans CasparCG, au mélangeur en 1080i50 ni en régie**
   (demander si le sommaire en DVE fonctionne et la note de fluidité).
+  Relecture `plateau-graphisme` du 3 décembre : rien de grave, Plein Cadre identique au pixel près à la 2.0 ; corrigé :
+  quai pavé + photo du port prolongée en miroir (plus de vide en plan très large), images du sommaire envoyées à la carte
+  dès leur arrivée (`initTexture`) et affichées aussi en pause, alerte dans le Journal si une image manque (`checkFiles`),
+  images et fond chargés par la seule page de la CAM 3 (`opts.cam`), pas de reflets du plateau dans le précalcul du duplex,
+  matériaux libérés au changement de décor, décor lu dans le même instantané que le scénario (`Snapshot()["set"]`).
+  Non corrigé : un changement d'émission fige la sortie ≈ 3 s sur le banc logiciel (compilation des shaders), lumières de
+  contour bleu/violet de Plein Cadre aussi sur Hors Champ, `web/avatars` = 6,2 Mo (4 avatars, 2 chargés par émission).
 - Version 2.0 : reportage « Les veilleurs de la nuit » refait avec Higgsfield (5 plans MAGI-2, interview aux lèvres
   synchronisées par `sync_so`, musique ElevenLabs Music), même durée 50,72 s et mêmes instants de voix ; réplique
   `REPORTAGE_ITW` régénérée (même voix « Ines »). Mise à jour en régie : remplacer `medias\CLIPS\REPORTAGE.mp4`.
