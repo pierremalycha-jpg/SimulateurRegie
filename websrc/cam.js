@@ -99,6 +99,14 @@ function setEngine(isFoot) {
   foot = isFoot;
 }
 
+// Personnages du plateau, réalistes ou simplifiés : choisis par le simulateur (réglage, agent « Ressources ») ou
+// par ?people=. Les personnages réalistes ne sont chargés que par les pages qui affichent le plateau : jamais
+// par la CAM 4, ni pendant le football.
+function applyPeople(s) {
+  if (id > 3 || (s && s.show && s.show.kind === 'foot')) return null;
+  return studio.setPeopleStyle(q.get('people') || (s && s.render && s.render.people) || 'simple');
+}
+
 function start(firstState) {
   tier = clampTier(q.has('tier') ? +q.get('tier') : (firstState && firstState.render ? firstState.render.tier : 0));
   try {
@@ -110,6 +118,7 @@ function start(firstState) {
   }
   studio = new Studio();
   studio.attachRenderer(renderer);
+  const peopleReady = applyPeople(firstState);
   try {
     const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
     gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).slice(0, 140);
@@ -119,7 +128,9 @@ function start(firstState) {
   if (firstState) apply(firstState);
   if (fixedT === null) connect(apply);
   requestAnimationFrame(frame);
-  window.__ready = true; window.__studio = studio; window.__info = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, bakes: studio.bakes, foot });
+  // (les essais attendent que les personnages demandés soient chargés)
+  const ready = () => { window.__ready = true; }; if (peopleReady) peopleReady.then(ready, ready); else ready();
+  window.__studio = studio; window.__info = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, bakes: studio.bakes, foot });
   // Contrôle (tools/bench.js) : après un long fonctionnement en redessin partiel, l'image doit être identique,
   // pixel pour pixel, à un redessin complet du même instant. Renvoie le nombre de pixels différents.
   window.__check = () => {
@@ -128,6 +139,20 @@ function start(firstState) {
     studio.views[id].fresh = true; studio.render(renderer, id, true); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b);
     let d = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) d++;
     return { diff: d, rect: studio.views[id].rect };
+  };
+  // Durée d'un précalcul du décor (tools/check_plateau.js) : version soignée (reflets, halos, anticrénelage) ou
+  // version rapide, celle qui est refaite 5 fois par seconde pendant qu'on déplace une caméra.
+  window.__bake = (draft) => {
+    const gl = renderer.getContext(), px = new Uint8Array(4), v = studio.views[id], t0 = performance.now();
+    studio.bake(renderer, id, v.w, v.h, draft); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return performance.now() - t0;
+  };
+  // Part du processeur seul (tools/bench.js) : temps passé dans la page pour animer et envoyer une image à la
+  // carte graphique, sans attendre que celle-ci l'ait dessinée. C'est ce qui reste identique sur un vrai PC.
+  window.__cpu = (n) => {
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) { studio.update(24 + i * 0.04, true, 1000 + i * 0.04); studio.render(renderer, id, true); }
+    return (performance.now() - t0) / n;
   };
   // Banc de mesure (tools/bench.js) : coût réel d'une image, rendu forcé jusqu'au bout par une lecture de pixel.
   window.__bench = (n) => {
@@ -174,6 +199,7 @@ function apply(s) {
   ident.textContent = (foot && fc ? `${fc.name} — ${fc.role}` : c ? `${c.name} — ${c.role}` : `CAM ${id}`) + where;
   bars.style.display = s.overlay && s.overlay.bars ? 'block' : 'none';
   if (!q.has('tier') && s.render && s.render.tier !== tier) applyTier(s.render.tier);
+  applyPeople(s);
 }
 
 // ---------- habillage (football) ----------

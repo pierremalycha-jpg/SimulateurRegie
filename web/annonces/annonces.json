@@ -1,0 +1,158 @@
+{
+ "gen_in60": {
+  "dur": 1.75,
+  "text": "Générique dans une minute."
+ },
+ "gen_in30": {
+  "dur": 1.83,
+  "text": "Générique dans trente secondes."
+ },
+ "gen_in10": {
+  "dur": 1.88,
+  "text": "Générique dans dix secondes."
+ },
+ "gen_end60": {
+  "dur": 2.19,
+  "text": "Fin du générique dans une minute."
+ },
+ "gen_end30": {
+  "dur": 2.27,
+  "text": "Fin du générique dans trente secondes."
+ },
+ "gen_end10": {
+  "dur": 2.12,
+  "text": "Fin du générique dans dix secondes."
+ },
+ "rep_in60": {
+  "dur": 2.01,
+  "text": "Reportage dans une minute."
+ },
+ "rep_in30": {
+  "dur": 2.12,
+  "text": "Reportage dans trente secondes."
+ },
+ "rep_in10": {
+  "dur": 2.01,
+  "text": "Reportage dans dix secondes."
+ },
+ "rep_end60": {
+  "dur": 2.19,
+  "text": "Fin du reportage dans une minute."
+ },
+ "rep_end30": {
+  "dur": 2.38,
+  "text": "Fin du reportage dans trente secondes."
+ },
+ "rep_end10": {
+  "dur": 2.35,
+  "text": "Fin du reportage dans dix secondes."
+ },
+ "pub_in60": {
+  "dur": 1.85,
+  "text": "Publicité dans une minute."
+ },
+ "pub_in30": {
+  "dur": 1.91,
+  "text": "Publicité dans trente secondes."
+ },
+ "pub_in10": {
+  "dur": 1.83,
+  "text": "Publicité dans dix secondes."
+ },
+ "pub_end60": {
+  "dur": 2.56,
+  "text": "Fin de la publicité dans une minute."
+ },
+ "pub_end30": {
+  "dur": 2.56,
+  "text": "Fin de la publicité dans trente secondes."
+ },
+ "pub_end10": {
+  "dur": 2.46,
+  "text": "Fin de la publicité dans dix secondes."
+ },
+ "med_in60": {
+  "dur": 1.7,
+  "text": "Média dans une minute."
+ },
+ "med_in30": {
+  "dur": 1.7,
+  "text": "Média dans trente secondes."
+ },
+ "med_in10": {
+  "dur": 1.72,
+  "text": "Média dans dix secondes."
+ },
+ "med_end60": {
+  "dur": 2.09,
+  "text": "Fin du média dans une minute."
+ },
+ "med_end30": {
+  "dur": 2.17,
+  "text": "Fin du média dans trente secondes."
+ },
+ "med_end10": {
+  "dur": 2.14,
+  "text": "Fin du média dans dix secondes."
+ },
+ "n5": {
+  "dur": 0.71,
+  "text": "Cinq"
+ },
+ "n4": {
+  "dur": 0.55,
+  "text": "Quatre"
+ },
+ "n3": {
+  "dur": 0.5,
+  "text": "Trois"
+ },
+ "n2": {
+  "dur": 0.52,
+  "text": "Deux"
+ },
+ "n1": {
+  "dur": 0.34,
+  "text": "Un"
+ },
+ "top": {
+  "dur": 0.6,
+  "text": "Top !"
+ },
+ "show_end60": {
+  "dur": 2.17,
+  "text": "Fin de l'émission dans une minute."
+ },
+ "show_end": {
+  "dur": 2.53,
+  "text": "Fin de l'émission. Merci à tous."
+ },
+ "ko_in30": {
+  "dur": 2.19,
+  "text": "Le coup d'envoi dans trente secondes."
+ },
+ "ko_in10": {
+  "dur": 2.17,
+  "text": "Le coup d'envoi dans dix secondes."
+ },
+ "replay_ready": {
+  "dur": 1.67,
+  "text": "Ralenti prêt sur la trois."
+ },
+ "replay_end": {
+  "dur": 1.75,
+  "text": "Le ralenti se termine."
+ },
+ "match_end60": {
+  "dur": 1.93,
+  "text": "Fin du match dans une minute."
+ },
+ "match_end10": {
+  "dur": 1.99,
+  "text": "Fin du match dans dix secondes."
+ },
+ "test": {
+  "dur": 3.94,
+  "text": "Ici la scripte. Les annonces sortent uniquement sur ce poste."
+ }
+}

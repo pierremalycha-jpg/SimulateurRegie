@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "1.7"
+const version = "2.0"
 
 // ---------- configuration ----------
 
@@ -34,34 +34,39 @@ type Output struct {
 }
 
 type Config struct {
-	HTTPPort       int      `json:"http_port"`
-	Listen         string   `json:"listen"` // 127.0.0.1 (ce PC seulement) ou 0.0.0.0 (réseau)
-	AMCPPort       int      `json:"amcp_port"`
-	CasparDir      string   `json:"casparcg_dir"`
-	VideoMode      string   `json:"video_mode"`
-	Outputs        []Output `json:"outputs"`
-	EmbeddedAudio  bool     `json:"embedded_audio"`
-	AudioOnCams    bool     `json:"audio_on_cameras"` // ancien réglage (jusqu'à la 1.2), remplacé par voice_output
-	VoiceOutput    string   `json:"voice_output"`     // sortie des voix : media (tout le son sur SDI 4) | cams | cam1
-	SystemAudio    bool     `json:"system_audio"`     // son sur la sortie audio Windows (canal caméra 1 + média)
-	ScreenPreview  bool     `json:"screen_preview"`   // fenêtres d'aperçu CasparCG (test sans carte SDI)
-	AudioLeadMs    int      `json:"audio_lead_ms"`    // avance du son (ms) pour caler le synchronisme labial
-	OpenBrowser    bool     `json:"open_browser"`
-	EnableGPU      bool     `json:"enable_gpu"`
-	Quality        string   `json:"quality"`                 // auto | high | medium | low | minimal (rendu 3D des caméras)
-	AutoTier       int      `json:"auto_tier"`               // niveau trouvé par le réglage automatique (0 = le plus beau)
-	AutoSettled    bool     `json:"auto_settled"`            // un essai de remontée a déjà échoué : on n'en refait plus
-	BufferDepth    int      `json:"buffer_depth"`            // tampon de sortie DeckLink, en images
-	AngleBackend   string   `json:"angle_backend"`           // moteur graphique de CasparCG : "" (auto), d3d11, gl, d3d9
-	FootMinutes    int      `json:"foot_minutes"`            // football : durée de jeu du match tiré au sort
-	FootAutoDraw   bool     `json:"foot_new_match_on_reset"` // football : nouveau tirage à chaque remise à zéro
-	FootHud        bool     `json:"foot_scorebug"`           // football : score et chrono incrustés sur les 4 caméras
-	FootDetail     int      `json:"foot_detail"`             // football : niveau de détail du stade (agent « Ressources »)
-	FootCommentary bool     `json:"foot_commentary"`         // football : commentaires audio (voix Higgsfield)
-	Version        int      `json:"config_version"`          // sert à migrer les anciens fichiers config.json
+	HTTPPort         int      `json:"http_port"`
+	Listen           string   `json:"listen"` // 127.0.0.1 (ce PC seulement) ou 0.0.0.0 (réseau)
+	AMCPPort         int      `json:"amcp_port"`
+	CasparDir        string   `json:"casparcg_dir"`
+	VideoMode        string   `json:"video_mode"`
+	Outputs          []Output `json:"outputs"`
+	EmbeddedAudio    bool     `json:"embedded_audio"`
+	AudioOnCams      bool     `json:"audio_on_cameras"` // ancien réglage (jusqu'à la 1.2), remplacé par voice_output
+	VoiceOutput      string   `json:"voice_output"`     // sortie des voix : media (tout le son sur SDI 4) | cams | cam1
+	SystemAudio      bool     `json:"system_audio"`     // son sur la sortie audio Windows (canal caméra 1 + média)
+	ScreenPreview    bool     `json:"screen_preview"`   // fenêtres d'aperçu CasparCG (test sans carte SDI)
+	AudioLeadMs      int      `json:"audio_lead_ms"`    // avance du son (ms) pour caler le synchronisme labial
+	OpenBrowser      bool     `json:"open_browser"`
+	EnableGPU        bool     `json:"enable_gpu"`
+	Quality          string   `json:"quality"`                 // auto | high | medium | low | minimal (rendu 3D des caméras)
+	AutoTier         int      `json:"auto_tier"`               // niveau trouvé par le réglage automatique (0 = le plus beau)
+	AutoSettled      bool     `json:"auto_settled"`            // un essai de remontée a déjà échoué : on n'en refait plus
+	BufferDepth      int      `json:"buffer_depth"`            // tampon de sortie DeckLink, en images
+	AngleBackend     string   `json:"angle_backend"`           // moteur graphique de CasparCG : "" (auto), d3d11, gl, d3d9
+	FootMinutes      int      `json:"foot_minutes"`            // football : durée de jeu du match tiré au sort
+	FootAutoDraw     bool     `json:"foot_new_match_on_reset"` // football : nouveau tirage à chaque remise à zéro
+	FootHud          bool     `json:"foot_scorebug"`           // football : score et chrono incrustés sur les 4 caméras
+	FootDetail       int      `json:"foot_detail"`             // football : niveau de détail du stade (agent « Ressources »)
+	FootCommentary   bool     `json:"foot_commentary"`         // football : commentaires audio (voix Higgsfield)
+	Scripte          bool     `json:"scripte"`                 // annonces vocales (décomptes) jouées par l'ordinateur, jamais dans le SDI
+	ScripteVolume    int      `json:"scripte_volume"`          // volume des annonces, 0 à 100
+	ScripteReplays   bool     `json:"scripte_replays"`         // football : la scripte annonce aussi les ralentis
+	People           string   `json:"people"`                  // personnages du plateau : auto | real (avatars Rocketbox) | simple (stylisés)
+	PeopleAutoSimple bool     `json:"people_auto_simple"`      // en « auto » : l'agent Ressources est revenu aux personnages stylisés (pour la séance en cours)
+	Version          int      `json:"config_version"`          // sert à migrer les anciens fichiers config.json
 }
 
-const configVersion = 6
+const configVersion = 8
 
 // migrateConfig met à niveau un config.json écrit par une version précédente.
 func migrateConfig(c *Config) bool {
@@ -88,8 +93,57 @@ func migrateConfig(c *Config) bool {
 	if c.Version < 6 {
 		c.FootCommentary, c.FootDetail = true, 1
 	}
+	// v6 -> v7 : la « scripte » (annonces des décomptes sur l'ordinateur seulement) ; rien d'autre ne change
+	if c.Version < 7 {
+		c.Scripte, c.ScripteVolume, c.ScripteReplays = true, 80, true
+	}
+	// v7 -> v8 : personnages réalistes sur le plateau, sous la surveillance de l'agent Ressources
+	if c.Version < 8 {
+		c.People, c.PeopleAutoSimple = "auto", false
+	}
 	c.Version = configVersion
 	return true
+}
+
+// migrationNotes : ce qui a changé pour l'utilisateur entre la version de son config.json et celle-ci.
+func migrationNotes(old int, c Config) []string {
+	var out []string
+	if old < 4 {
+		out = append(out, "tout le son (voix + médias) sort maintenant sur la sortie MÉDIA (SDI 4).")
+	}
+	if old < 5 {
+		out = append(out, fmt.Sprintf("scénario football (match de %d min, nouveau tirage à chaque remise à zéro).", c.FootMinutes))
+	}
+	if old < 6 {
+		out = append(out, "football : commentaires du match, stade allégé (niveau de détail 1).")
+	}
+	if old < 7 {
+		out = append(out, "la « scripte » annonce les décomptes sur la sortie audio de l'ordinateur (jamais dans le SDI) ; elle se coupe d'un clic dans l'interface.")
+	}
+	if old < 8 {
+		out = append(out, "personnages réalistes sur le plateau (réglage automatique : l'agent Ressources revient aux personnages simplifiés si le PC ne suit pas).")
+	}
+	return out
+}
+
+// validPeople : réglage des personnages du plateau.
+func validPeople(v string) string {
+	if v == "real" || v == "simple" {
+		return v
+	}
+	return "auto"
+}
+
+// peopleLocked : personnages réellement affichés sur le plateau, "real" (avatars) ou "simple" (stylisés).
+func (a *App) peopleLocked() string {
+	switch a.cfg.People {
+	case "real", "simple":
+		return a.cfg.People
+	}
+	if a.cfg.PeopleAutoSimple {
+		return "simple"
+	}
+	return "real"
 }
 
 // voiceChannels renvoie les canaux CasparCG qui jouent les voix du plateau.
@@ -117,7 +171,8 @@ func defaultConfig() Config {
 		Outputs:       []Output{{"cam1", 1}, {"cam2", 3}, {"cam3", 2}, {"media", 4}},
 		EmbeddedAudio: true, VoiceOutput: "media", SystemAudio: false, ScreenPreview: false,
 		AudioLeadMs: 60, OpenBrowser: true, EnableGPU: true, Quality: "auto", AutoTier: defaultTier, BufferDepth: 6,
-		FootMinutes: 8, FootAutoDraw: true, FootHud: true, FootCommentary: true, FootDetail: 1, Version: configVersion,
+		FootMinutes: 8, FootAutoDraw: true, FootHud: true, FootCommentary: true, FootDetail: 1,
+		Scripte: true, ScripteVolume: 80, ScripteReplays: true, People: "auto", Version: configVersion,
 	}
 }
 
@@ -422,6 +477,22 @@ func (a *App) routes() http.Handler {
 		}
 		return nil
 	})
+	// la scripte : annonces jouées par le navigateur de l'interface (rien n'est envoyé à CasparCG)
+	post("/api/scripte", func(b map[string]any) error {
+		a.mu.Lock()
+		if v, ok := b["on"].(bool); ok {
+			a.cfg.Scripte = v
+		}
+		if v, ok := b["volume"].(float64); ok {
+			a.cfg.ScripteVolume = int(clamp(v, 0, 100))
+		}
+		if v, ok := b["replays"].(bool); ok {
+			a.cfg.ScripteReplays = v
+		}
+		a.mu.Unlock()
+		a.saveConfig()
+		return nil
+	})
 	post("/api/overlay", func(b map[string]any) error {
 		a.mu.Lock()
 		if v, ok := b["ident"].(bool); ok {
@@ -442,6 +513,7 @@ func (a *App) routes() http.Handler {
 		raw, _ := json.Marshal(b)
 		a.mu.Lock()
 		c := a.cfg
+		c.Outputs = append([]Output{}, a.cfg.Outputs...) // copie : des réglages refusés ne doivent rien changer en mémoire
 		if err := json.Unmarshal(raw, &c); err != nil {
 			a.mu.Unlock()
 			return fmt.Errorf("réglages invalides")
@@ -457,7 +529,9 @@ func (a *App) routes() http.Handler {
 		c.Version = configVersion
 		c.BufferDepth = int(clamp(float64(c.BufferDepth), 2, 25))
 		c.VoiceOutput = validVoiceOutput(c.VoiceOutput)
-		c.AutoTier, c.AutoSettled = defaultTier, false // enregistrer les réglages relance le calibrage automatique de la qualité
+		c.ScripteVolume = int(clamp(float64(c.ScripteVolume), 0, 100))
+		c.People, c.PeopleAutoSimple = validPeople(c.People), false // enregistrer redonne leur chance aux personnages réalistes
+		c.AutoTier, c.AutoSettled = defaultTier, false              // enregistrer les réglages relance le calibrage automatique de la qualité
 		a.cfg = c
 		a.render = newRenderState()
 		a.mu.Unlock()
@@ -500,6 +574,7 @@ func (a *App) routes() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte(strings.Join(a.caspar.Log(), "\n")))
 	})
+	mux.HandleFunc("/api/report", a.serveReport)
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("{}"))
 		go func() { time.Sleep(200 * time.Millisecond); a.shutdown() }()
@@ -553,12 +628,15 @@ func main() {
 	}
 	oldVersion := a.cfg.Version
 	if migrateConfig(&a.cfg) {
-		if oldVersion < 4 {
-			log.Printf("Réglages mis à niveau : tout le son (voix + médias) sort maintenant sur la sortie MÉDIA (SDI 4).")
+		for _, m := range migrationNotes(oldVersion, a.cfg) {
+			log.Printf("Réglages mis à niveau : %s", m)
 		}
-		log.Printf("Réglages mis à niveau : scénario football (match de %d min, nouveau tirage à chaque remise à zéro).", a.cfg.FootMinutes)
 		a.saveConfig()
 	}
+	// Le repli vers les personnages simplifiés ne vaut que pour une séance : à chaque lancement, les personnages
+	// réalistes ont de nouveau leur chance (un à-coup passager, un retour du football… ne doit pas les faire
+	// perdre pour toujours). Sur un PC vraiment trop juste, l'agent les retire de nouveau dans la première minute.
+	a.cfg.PeopleAutoSimple = false
 	if len(a.cfg.Outputs) != 4 || duplicateDevice(a.cfg.Outputs) > 0 {
 		log.Printf("Affectation des sorties incohérente dans config.json : retour au réglage d'origine (CAM 1, 2, 3, MÉDIA sur SDI 1, 2, 3, 4).")
 		a.cfg.Outputs = defaultConfig().Outputs

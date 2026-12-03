@@ -122,19 +122,24 @@ func (a *App) perfLoop() {
 			continue
 		}
 		a.mu.Lock()
-		tier, gpu, detail := a.tierLocked(), a.render.gpu, a.cfg.FootDetail
+		tier, gpu, detail, people := a.tierLocked(), a.render.gpu, a.cfg.FootDetail, a.peopleLocked()
 		a.mu.Unlock()
 		sh := a.show.Snapshot()
 		path := a.path("logs", "performance.csv")
 		// un fichier écrit par la version 1.2 n'a pas les colonnes du football : on le met de côté
-		if b, err := os.ReadFile(path); err == nil && !strings.Contains(strings.SplitN(string(b), "\n", 2)[0], "scenario") {
-			os.Rename(path, a.path("logs", "performance_v1.2.csv"))
+		if b, err := os.ReadFile(path); err == nil {
+			switch head := strings.SplitN(string(b), "\n", 2)[0]; {
+			case !strings.Contains(head, "scenario"):
+				os.Rename(path, a.path("logs", "performance_v1.2.csv"))
+			case !strings.Contains(head, "personnages"): // la 1.8 ajoute une colonne : l'ancien fichier est mis de côté
+				os.Rename(path, a.path("logs", "performance_v1.7.csv"))
+			}
 		}
 		_, err := os.Stat(path)
 		f, e2 := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if e2 == nil {
 			if err != nil {
-				fmt.Fprintln(f, "heure;note;verdict;niveau;attendu;cam1;cam2;cam3;retard_pct;canal1_pct;canal2_pct;canal3_pct;canal4_pct;emission;carte_graphique;scenario;cam4;detail_stade")
+				fmt.Fprintln(f, "heure;note;verdict;niveau;attendu;cam1;cam2;cam3;retard_pct;canal1_pct;canal2_pct;canal3_pct;canal4_pct;emission;carte_graphique;scenario;cam4;detail_stade;personnages")
 			}
 			cell := func(v []int, i int) string {
 				if i < len(v) && v[i] >= 0 {
@@ -152,8 +157,12 @@ func (a *App) perfLoop() {
 			if sh["kind"] == "foot" {
 				det = strconv.Itoa(detail)
 			}
-			fmt.Fprintf(f, "%s;%.0f;%s;%d;%d;%s;%s;%s;%d;%s;%s;%s;%s;%v;%s;%v;%s;%s\n", time.Now().Format("2006-01-02 15:04:05"), p.Score, p.Verdict, tier, p.Target,
-				cell(p.FPS, 0), cell(p.FPS, 1), cell(p.FPS, 2), p.Late, spd(0), spd(1), spd(2), spd(3), sh["status"], strings.ReplaceAll(gpu, ";", ","), sh["scenario"], cell(p.FPS, 3), det)
+			who := "" // personnages du plateau : réalistes ou simplifiés (sans objet pendant le football)
+			if sh["kind"] != "foot" {
+				who = map[string]string{"real": "réalistes", "simple": "simplifiés"}[people]
+			}
+			fmt.Fprintf(f, "%s;%.0f;%s;%d;%d;%s;%s;%s;%d;%s;%s;%s;%s;%v;%s;%v;%s;%s;%s\n", time.Now().Format("2006-01-02 15:04:05"), p.Score, p.Verdict, tier, p.Target,
+				cell(p.FPS, 0), cell(p.FPS, 1), cell(p.FPS, 2), p.Late, spd(0), spd(1), spd(2), spd(3), sh["status"], strings.ReplaceAll(gpu, ";", ","), sh["scenario"], cell(p.FPS, 3), det, who)
 			f.Close()
 		}
 		if math.Abs(p.Score-last) >= 2 || (last < 0) {

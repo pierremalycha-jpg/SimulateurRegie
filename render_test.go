@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -230,5 +233,56 @@ func TestMigrationToV6(t *testing.T) {
 	c.Version, c.FootDetail, c.FootCommentary, c.Quality = 5, 0, false, "low"
 	if !migrateConfig(&c) || !c.FootCommentary || c.FootDetail != 1 || c.Quality != "low" {
 		t.Fatalf("migration v5 -> v6 incorrecte : %+v", c)
+	}
+}
+
+func TestMigrationToV7(t *testing.T) {
+	// 1.6 -> 1.7 : la scripte arrive, activée ; aucun autre réglage ne bouge
+	c := defaultConfig()
+	c.Version, c.Scripte, c.ScripteVolume, c.ScripteReplays = 6, false, 0, false
+	c.Quality, c.VoiceOutput, c.FootDetail, c.FootCommentary = "low", "cams", 2, false
+	if !migrateConfig(&c) || !c.Scripte || c.ScripteVolume != 80 || !c.ScripteReplays {
+		t.Fatalf("scripte pas activée par la migration : %+v", c)
+	}
+	if c.Quality != "low" || c.VoiceOutput != "cams" || c.FootDetail != 2 || c.FootCommentary {
+		t.Fatalf("la migration vers la v7 a touché à d'autres réglages : %+v", c)
+	}
+	// un réglage déjà en v7 n'est pas réécrit (l'enseignant a pu couper la scripte)
+	c.Scripte = false
+	if migrateConfig(&c) || c.Scripte {
+		t.Fatalf("un config.json à jour ne doit pas être modifié")
+	}
+	// messages : un par étape franchie (depuis la 1.6 : la scripte de la 1.7 et les personnages de la 1.8)
+	if n := migrationNotes(6, c); len(n) != 2 || !strings.Contains(n[0], "scripte") || !strings.Contains(n[1], "personnages") {
+		t.Fatalf("messages de migration depuis la v6 : %v", n)
+	}
+	if n := migrationNotes(7, c); len(n) != 1 || !strings.Contains(n[0], "personnages") {
+		t.Fatalf("messages de migration depuis la v7 : %v", n)
+	}
+	if n := migrationNotes(3, c); len(n) != 5 {
+		t.Fatalf("messages de migration depuis la v3 : %v", n)
+	}
+}
+
+func TestReportTail(t *testing.T) {
+	b := []byte("ligne 1\nligne 2\nligne 3\n")
+	if got := string(tail(b, 100)); got != string(b) {
+		t.Fatalf("un petit fichier doit rester entier : %q", got)
+	}
+	got := string(tail(b, 12))
+	if !strings.HasSuffix(got, "ligne 3\n") || strings.Contains(got, "ligne 1") || !strings.HasPrefix(got, "[début") {
+		t.Fatalf("fin de fichier mal coupée : %q", got)
+	}
+}
+
+func TestReportFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"performance.csv", "agents.csv", "caspar_2026-11-30.log", "caspar_2026-12-02.log", "dernier-rapport.zip"} {
+		os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644)
+	}
+	os.Mkdir(filepath.Join(dir, "data"), 0o755)
+	got := strings.Join(reportFiles(dir), ",")
+	if got != "agents.csv,caspar_2026-12-02.log,performance.csv" {
+		t.Fatalf("fichiers du rapport : %s", got)
 	}
 }

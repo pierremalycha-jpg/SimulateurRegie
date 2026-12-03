@@ -1,0 +1,24 @@
+{
+ "claire": {
+  "source": "Microsoft Rocketbox — Professions/Business_Female_02",
+  "triangles": 8420,
+  "sommets": 5557,
+  "os": 80,
+  "pieces": [
+   "body",
+   "head",
+   "opacity"
+  ]
+ },
+ "marc": {
+  "source": "Microsoft Rocketbox — Adults/Male_Adult_05",
+  "triangles": 7836,
+  "sommets": 4982,
+  "os": 80,
+  "pieces": [
+   "body",
+   "head",
+   "opacity"
+  ]
+ }
+}
