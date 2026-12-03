@@ -46,6 +46,14 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   sortie son du PC de l'interface, **jamais** par CasparCG (rien à voir avec `voice_output`). Fichiers `web/annonces/*.mp3`
   + `annonces.json`, embarqués dans l'exécutable (fabriqués par `content/annonces/build_annonces.py`). Réglages
   `scripte`, `scripte_volume`, `scripte_replays` (`/api/scripte`). `report.go` : rapport zip pour l'assistance (`/api/report`).
+- Émission « Hors Champ » (2.1, `medias/HORSCHAMP`, clips `CLIPS/HC_*.mp4`) : 2e décor dans la même scène three.js.
+  `SETS` / `setOf` / `THEMES` (`scene.js`) décrivent les décors ; le scénario porte `set`, `cams`, `duplex`. Le duplex
+  (Léa debout au micro devant une photo du port) est loin dans la scène, à `DUPLEX_AT` (0, 80) ; les positions de la
+  CAM 3 sont relatives à la correspondante (`Studio.place`). Plan de feu par décor : `plateau.json` (Plein Cadre) et
+  `plateau_horschamp.json`, `Layout.Set`, `App.layouts` ; `/api/layout` n'accepte que le décor courant. Le décor change
+  en reconstruisant le `Studio` (`useSet` dans `cam.js` et `ui.js`). Images pleines du sommaire : éléments `image`
+  du scénario (`file`, `start`, `dur`), dessinées par la CAM 3 (`stillMat`) ; `buildEvents` les ignore.
+  `content/scenario_horschamp.json`, `content/habillage_horschamp.html` ; voix et images : `content/higgsfield/SOURCES.md`.
 - `content/` : fabrication des contenus (voix, musiques, clips). Voix et habillage générés avec Higgsfield
   dans `content/higgsfield/` (voir `SOURCES.md`) ; depuis la 2.0, tous les clips (génériques, pub, reportage) sont des vidéos
   Higgsfield montées par `content/render_habillage.js` + `habillage.html` (`render_clips.js` ne sert plus). `build/medias/` : voix et clips livrés.
@@ -61,13 +69,25 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 ## Commandes
 - `npm install` puis `./build.sh` : construit `web/dist` et `build/RegieSim.exe` (+ `build/regiesim-linux`).
 - `go test ./...` : tests de la logique (niveaux, note, migration des réglages). `node tools/test_annonces.mjs` : annonces
-  de la scripte. Simulateur local lancé : `node tools/test_interface.js` (44 vérifications de l'interface) et
+  de la scripte. Simulateur local lancé : `node tools/test_interface.js` (51 vérifications de l'interface, Hors Champ compris) et
   `node tools/check_plateau.js` (garde-fou du rendu). `node tools/test_repli.js` : repli des personnages (lance son propre simulateur).
 - `./package.sh` : assemble `dist/RegieSim` et le zip à livrer.
 - Essai local sans Windows : `REGIESIM_DIR=<dossier avec medias/> REGIESIM_NOBROWSER=1 build/regiesim-linux`,
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (3 décembre 2026)
+- Version 2.1 (demande de l'utilisateur : nouveau scénario dans l'esprit de « Plein Cadre » mais avec une autre identité,
+  plan large, plan serré, flux média avec 2 reportages + génériques + 2 pubs, et un plan duplex présent du début à la fin,
+  avec au début des images pleines qui défilent sur le texte du présentateur pour un sommaire incrusté en DVE par les
+  élèves) : émission « Hors Champ — Gens de mer », 4 min 29 s. CAM 1 large, CAM 2 serré (Julien Arnaud), CAM 3 duplex
+  (Léa Morvan, port de Kerlann, images SOM1-3 pendant le sommaire), sortie 4 MÉDIA. Avatars Rocketbox `Business_Male_02`
+  et `Female_Adult_04` ; voix, images, plans et musiques Higgsfield (≈ 100 crédits, 13,51 restants). Pas de nouveau
+  réglage (configVersion 8 inchangé) ; nouveau fichier `plateau_horschamp.json`. `check_plateau` contrôle le poids
+  par émission (5000 Ko) et le total embarqué (8000 Ko). Limites : interviews des reportages non synchronisées aux
+  lèvres, plans fixes animés (Ken Burns) dans les reportages, changement d'émission plus lent dans l'interface en rendu logiciel.
+  Vérifié ici : tests Go, annonces, test_interface 51/51, check_plateau (image exacte, coût des avatars) sur les deux
+  émissions, test_repli, clips (format, -19 LUFS). **Jamais vu dans CasparCG, au mélangeur en 1080i50 ni en régie**
+  (demander si le sommaire en DVE fonctionne et la note de fluidité).
 - Version 2.0 : reportage « Les veilleurs de la nuit » refait avec Higgsfield (5 plans MAGI-2, interview aux lèvres
   synchronisées par `sync_so`, musique ElevenLabs Music), même durée 50,72 s et mêmes instants de voix ; réplique
   `REPORTAGE_ITW` régénérée (même voix « Ines »). Mise à jour en régie : remplacer `medias\CLIPS\REPORTAGE.mp4`.

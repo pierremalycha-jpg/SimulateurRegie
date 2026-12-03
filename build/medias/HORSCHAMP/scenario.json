@@ -1,0 +1,449 @@
+{
+ "id": "HORSCHAMP",
+ "title": "Hors Champ — « Gens de mer » (avec duplex)",
+ "show": "HORS CHAMP",
+ "people": {
+  "A": {
+   "name": "Julien Arnaud",
+   "role": "Présentateur",
+   "voice": "tom"
+  },
+  "C": {
+   "name": "Léa Morvan",
+   "role": "Correspondante en duplex — port de Kerlann",
+   "voice": "siwis"
+  }
+ },
+ "duration": 269.369,
+ "sections": [
+  {
+   "kind": "wait",
+   "title": "Décompte antenne",
+   "source": "—",
+   "notes": "Silence plateau. Générique calé sur le média. La CAM 3 (duplex) est déjà à l'image : la correspondante attend.",
+   "start": 0.0,
+   "dur": 5
+  },
+  {
+   "kind": "media",
+   "title": "Générique début",
+   "source": "MÉDIA",
+   "notes": "TOP générique. Préparer la CAM 2 (Julien, plan serré).",
+   "start": 5.0,
+   "dur": 12.0,
+   "clip": "HC_GENERIQUE"
+  },
+  {
+   "kind": "plateau",
+   "title": "Ouverture",
+   "source": "CAM 2 puis CAM 1",
+   "notes": "Julien face caméra (CAM 2). Plan large (CAM 1) possible sur la deuxième phrase.",
+   "start": 17.9,
+   "dur": 12.092
+  },
+  {
+   "kind": "plateau",
+   "title": "Sommaire",
+   "source": "CAM 2 + CAM 3 en DVE",
+   "notes": "La CAM 3 passe des images pleines, une par sujet, calées sur le texte : les incruster en DVE à côté de Julien (CAM 2). Retour plein cadre sur Julien à la fin.",
+   "start": 29.992,
+   "dur": 16.762
+  },
+  {
+   "kind": "plateau",
+   "title": "Lancement reportage 1",
+   "source": "CAM 2",
+   "notes": "Julien face caméra (CAM 2). Reportage calé. TOP sur « Reportage. »",
+   "start": 46.754,
+   "dur": 9.515
+  },
+  {
+   "kind": "media",
+   "title": "Reportage « Les gardiens de la dune »",
+   "source": "MÉDIA",
+   "notes": "Fin sur « …la dune a regagné du terrain. » Retour plateau sur Julien (CAM 2 ou CAM 1).",
+   "start": 56.969,
+   "dur": 34.6,
+   "clip": "HC_REPORTAGE_1"
+  },
+  {
+   "kind": "plateau",
+   "title": "Retour plateau — Duplex 1",
+   "source": "CAM 2 puis CAM 3 / DVE",
+   "notes": "Julien lance le duplex. Pendant le duplex : plein écran CAM 3, ou DVE côte à côte (CAM 2 + CAM 3) pendant les questions de Julien.",
+   "start": 92.469,
+   "dur": 42.779
+  },
+  {
+   "kind": "plateau",
+   "title": "Lancement pub 1",
+   "source": "CAM 2",
+   "notes": "Retour plein cadre sur Julien (CAM 2). Pub calée. TOP sur « …on se retrouve tout de suite. »",
+   "start": 135.248,
+   "dur": 3.216
+  },
+  {
+   "kind": "media",
+   "title": "Publicité 1 — « Amarre »",
+   "source": "MÉDIA",
+   "notes": "Pendant la pub : préparer la CAM 2 pour le retour.",
+   "start": 139.164,
+   "dur": 15.52,
+   "clip": "HC_PUB_1"
+  },
+  {
+   "kind": "plateau",
+   "title": "Retour pub — Lancement reportage 2",
+   "source": "CAM 2",
+   "notes": "Julien face caméra (CAM 2). Reportage calé. TOP sur « Reportage. »",
+   "start": 155.584,
+   "dur": 7.773
+  },
+  {
+   "kind": "media",
+   "title": "Reportage « Le charpentier des flots »",
+   "source": "MÉDIA",
+   "notes": "Fin sur « …l'Hirondelle va retrouver la mer. » Retour plateau sur Julien.",
+   "start": 164.057,
+   "dur": 30.6,
+   "clip": "HC_REPORTAGE_2"
+  },
+  {
+   "kind": "plateau",
+   "title": "Retour plateau — Duplex 2",
+   "source": "CAM 2 puis CAM 3 / DVE",
+   "notes": "Julien relance le duplex : CAM 3 plein écran ou DVE. Retour sur Julien (CAM 2) pour le remerciement.",
+   "start": 195.557,
+   "dur": 25.554
+  },
+  {
+   "kind": "plateau",
+   "title": "Lancement pub 2",
+   "source": "CAM 2",
+   "notes": "Julien face caméra (CAM 2). Pub calée. TOP sur « À tout de suite. »",
+   "start": 221.111,
+   "dur": 3.346
+  },
+  {
+   "kind": "media",
+   "title": "Publicité 2 — « Vent d'Ouest »",
+   "source": "MÉDIA",
+   "notes": "Pendant la pub : préparer la CAM 2 pour la désannonce.",
+   "start": 225.157,
+   "dur": 15.52,
+   "clip": "HC_PUB_2"
+  },
+  {
+   "kind": "plateau",
+   "title": "Désannonce",
+   "source": "CAM 2 puis CAM 1",
+   "notes": "Julien face caméra (CAM 2), plan large (CAM 1) pour finir. Générique de fin calé. TOP sur « Bonne soirée ! »",
+   "start": 241.577,
+   "dur": 13.192
+  },
+  {
+   "kind": "media",
+   "title": "Générique de fin",
+   "source": "MÉDIA",
+   "notes": "Fin d'émission.",
+   "start": 255.469,
+   "dur": 12.0,
+   "clip": "HC_GENERIQUE_FIN"
+  }
+ ],
+ "items": [
+  {
+   "type": "media",
+   "clip": "HC_GENERIQUE",
+   "start": 5.0,
+   "dur": 12.0,
+   "title": "Générique début"
+  },
+  {
+   "type": "line",
+   "id": "L001",
+   "who": "A",
+   "look": "cam",
+   "text": "Bonsoir, et bienvenue dans Hors Champ, le magazine qui va voir ce qui se passe juste à côté du cadre.",
+   "start": 17.9,
+   "dur": 5.747,
+   "env": "01156579988544436999877554432232211000000000589988888655545568877754444688887534998764210005995456544443447755342221000000000000456787788786449899655566667763222564389974335875544323434211466544310036665555544432100465554455567534430145541122698741269954444553212776643332212211121100000"
+  },
+  {
+   "type": "line",
+   "id": "L002",
+   "who": "A",
+   "look": "cam",
+   "text": "Ce soir, cap sur le littoral breton, à la rencontre de celles et ceux qui vivent au rythme de la mer.",
+   "start": 24.097,
+   "dur": 5.895,
+   "env": "012344899554446889888776665434443100000002100003898731002444445976877899665565203799633578886555855999842113686443231100000000000000045776776434777852124888876223257446676454444688765765557997544444358974531012245667644444445555333578775444345775421132357785458876666545454443322222222111100000"
+  },
+  {
+   "type": "image",
+   "file": "SOM1",
+   "start": 30.192,
+   "dur": 6.184
+  },
+  {
+   "type": "line",
+   "id": "L003",
+   "who": "A",
+   "look": "cam",
+   "text": "À Kerlann, des bénévoles replantent la dune, brin par brin, pour la protéger des tempêtes.",
+   "start": 30.592,
+   "dur": 5.584,
+   "env": "046776312399974478889888765556654321111110121123445999665498867789984336998867885345999531036888666641235698875443444577645443333332110012244337964345677766310267764334444376324544433211000000000000015634776776410134479842128877875456898447764211576666431046654432220013211100000"
+  },
+  {
+   "type": "image",
+   "file": "SOM2",
+   "start": 36.376,
+   "dur": 5.455
+  },
+  {
+   "type": "line",
+   "id": "L004",
+   "who": "A",
+   "look": "cam",
+   "text": "Dans son atelier, un charpentier de marine redonne vie à un voilier centenaire.",
+   "start": 36.776,
+   "dur": 4.855,
+   "env": "02334588676544436768887762125999654443479999644332110000000000000466777554547633310156667522344555446878777664236888766666652225644579984449988666786544445555567676445455556644344688786543334798754445444456554421001455545443222221211111100000"
+  },
+  {
+   "type": "image",
+   "file": "SOM3",
+   "start": 41.831,
+   "dur": 5.523
+  },
+  {
+   "type": "line",
+   "id": "L005",
+   "who": "A",
+   "look": "cam",
+   "text": "Et ce soir, la fête des vieux gréements commence. Nous y serons en direct.",
+   "start": 42.231,
+   "dur": 4.523,
+   "env": "0157886444457886444346976666544432233211000000001578988662234223888743334338877655444444666544469645889888787667721499965554432222233333321000000000000000000003589997655556555543898743567776567654555789535553321000023111100000"
+  },
+  {
+   "type": "line",
+   "id": "L006",
+   "who": "A",
+   "look": "cam",
+   "text": "Premier sujet. Sur la côte, la dune recule chaque hiver. À Kerlann, on a décidé de ne pas la laisser faire. Reportage.",
+   "start": 47.554,
+   "dur": 8.715,
+   "env": "034666998678877778864445545786554766433211000000000000000000000000000013665554996578888841123698766200244432100000000057899989955445668778789734799852123466766655555554458766212246664456755444322221111000000000000000000000001676541136998546777887777765568653100000101112100168897688864346664445444433256665333898688742100179988666765445553443446542222366654333322211100000000000000000000000055469985313896333211776543333322233211100000"
+  },
+  {
+   "type": "media",
+   "clip": "HC_REPORTAGE_1",
+   "start": 56.969,
+   "dur": 34.6,
+   "title": "Reportage « Les gardiens de la dune »"
+  },
+  {
+   "type": "line",
+   "id": "L007",
+   "who": "A",
+   "look": "cam",
+   "text": "Des gestes simples, et beaucoup de patience. Direction maintenant le port de Kerlann, où nous retrouvons Léa Morvan. Bonsoir Léa !",
+   "start": 92.469,
+   "dur": 8.178,
+   "env": "023446999975569987554311368864444454787766776410245566553211110000000000125667545332334689984112147853110247766544433354322222233434321111000000000000000000000000134567798499732443478765687731003679866555421358899642000038974244457763113379963477888755443433332221110012566677776545786333337765547988764201003576787995687656555688743444446643211100000000000000000000000225787444389985455777778898855421100000"
+  },
+  {
+   "type": "line",
+   "id": "L008",
+   "who": "C",
+   "look": "cam",
+   "text": "Bonsoir Julien ! Oui, derrière moi, les premiers voiliers arrivent depuis le milieu de l'après-midi. Il y en aura plus de quatre-vingts ce week-end, venus de toute la Bretagne, mais aussi d'Irlande et des Pays-Bas.",
+   "start": 101.147,
+   "dur": 11.648,
+   "env": "012257987623332699999866643335886456768798877654221100000000000015455799988864322111000010023325798735555598833667776798589999874400234455543210112346655556766422357766333346479899864222345665333324432211114544465445556656544457655332459783002214554444442212222332211000000000100000000000002466557898456887326998410001147774335773100000226875201223357995332698876432222554323332100126775432223222221100122336974667777432379731000000137775101257988733533776520027999887644555544320012355566664465222224676333222355642365559987875667643343100356652266552103555444444221899666521100000"
+  },
+  {
+   "type": "line",
+   "id": "L009",
+   "who": "A",
+   "look": "cam",
+   "text": "L'ambiance doit être incroyable. Il y a beaucoup de monde sur les quais ?",
+   "start": 113.245,
+   "dur": 4.173,
+   "env": "0356779779877566679887776543235798778786244642100000015789999733236644787776676655543333433332211100000000000000477666599564555443221234777764202222556665578877877776665433334575564666542123798654443211100000"
+  },
+  {
+   "type": "line",
+   "id": "L010",
+   "who": "C",
+   "look": "cam",
+   "text": "Énormément. Les organisateurs attendent près de trente mille visiteurs. Et le moment fort, ce sera ce soir, vers vingt-deux heures : la grande parade des voiliers, toutes voiles dehors, à la sortie du port.",
+   "start": 117.918,
+   "dur": 12.546,
+   "env": "046666666777666666798883112343344332224544421111000000000000000000033755433389633335796556653226888510138878887424998610013877666656542001222366533365310000212232147998731011356654454544322444322222210015777665544322111110000000000000000189755897656787545799985211111887988888876311231001222245543222259863222222256643322234789988656541111000122216979985223222269765566434776663222487775554343111100000000000000000013489863332223633379999744421029999633699975222245554332359887633333334455555332000000000002398666222333259977754432479679968988889768852112000000698656874222222225784210012477433344431002798776564444211111000000"
+  },
+  {
+   "type": "line",
+   "id": "L011",
+   "who": "A",
+   "look": "cam",
+   "text": "On vous retrouve un peu plus tard, Léa. À tout à l'heure.",
+   "start": 130.914,
+   "dur": 2.524,
+   "env": "046898776997434123446774489775326974421467853259998876444455555554443332110000000000000101478523465327988768887533222211100000"
+  },
+  {
+   "type": "line",
+   "id": "L012",
+   "who": "C",
+   "look": "cam",
+   "text": "À tout à l'heure, Julien.",
+   "start": 133.789,
+   "dur": 1.459,
+   "env": "048784102255321479786568999997532111111100002332334322234455432221100000"
+  },
+  {
+   "type": "line",
+   "id": "L013",
+   "who": "A",
+   "look": "cam",
+   "text": "Une courte pause, et on se retrouve tout de suite.",
+   "start": 135.848,
+   "dur": 2.616,
+   "env": "0499999952122579722311599842113588664434333333332221110000000000001147887788644434799523436997543114787423544378753211343221100000"
+  },
+  {
+   "type": "media",
+   "clip": "HC_PUB_1",
+   "start": 139.164,
+   "dur": 15.52,
+   "title": "Publicité 1 — « Amarre »"
+  },
+  {
+   "type": "line",
+   "id": "L014",
+   "who": "A",
+   "look": "cam",
+   "text": "De retour dans Hors Champ. Restons au bord de l'eau, avec un homme qui travaille le bois comme on le faisait il y a cent ans. Reportage.",
+   "start": 155.584,
+   "dur": 7.773,
+   "env": "0244455899648999422367767646655899775111058986346445455466543321100000000000000000000001665589875544204976679998445579987642544478988556655443211000000000000146754676312788777788877776556653122564132755786347765665558995444334568887654431000036986666556786432222368975444477666666554557765543455544466555531123654332100000000000000000000000000024458995314995222104777453222222233211100000"
+  },
+  {
+   "type": "media",
+   "clip": "HC_REPORTAGE_2",
+   "start": 164.057,
+   "dur": 30.6,
+   "title": "Reportage « Le charpentier des flots »"
+  },
+  {
+   "type": "line",
+   "id": "L015",
+   "who": "A",
+   "look": "cam",
+   "text": "Et ce voilier, l'Hirondelle, sera justement mis à l'eau ce soir. Léa, vous êtes toujours avec nous ?",
+   "start": 195.557,
+   "dur": 6.253,
+   "env": "016878788888544444478644456989856644699996554442111000000133445679835666665468876666565554431001111111111124454899645566787555545557754443201699755566555566777887676656777643445654333256765543322122111000000000000000000000000057899999776655531100000000000134578546984310036664445696476634884111466567752110000000"
+  },
+  {
+   "type": "line",
+   "id": "L016",
+   "who": "C",
+   "look": "cam",
+   "text": "Toujours là, Julien ! Et l'Hirondelle est juste derrière moi. Yann Le Bihan et son équipe font les derniers réglages. Dans quelques minutes, elle rejoindra la parade, pour la première fois depuis quarante ans.",
+   "start": 202.309,
+   "dur": 11.37,
+   "env": "0223789863336885379677987789855333357743355589876665532110000000000000068565546898633599875434689865553200356675433322222488753222101556443586833445887863334345776765321100000000000000000000233469997456567764222454466867886676544532223455444543200116755411011111127666454444332211469752446655565235664212457776544322222221000000000000000000115875420023787532126965455665666565556110221320000299755752237965324677675435239996998821069986323689987641113100000000000000337769984100012322699754555698621111112688987633343210013431000001236655542247766520012687532221100000"
+  },
+  {
+   "type": "line",
+   "id": "L017",
+   "who": "A",
+   "look": "cam",
+   "text": "Un très beau moment en perspective. Merci Léa, et bonne soirée sur le port.",
+   "start": 214.13,
+   "dur": 4.595,
+   "env": "0357788521101344655556777866558999667988667777776555422477533441015753211244345544222222221110000000000000000035787864555444567489877666654432110000000000011245667777744348998786444257988645677644336666588642015876544332111100000"
+  },
+  {
+   "type": "line",
+   "id": "L018",
+   "who": "C",
+   "look": "cam",
+   "text": "Merci Julien, bonne soirée.",
+   "start": 219.075,
+   "dur": 2.036,
+   "env": "03456787332212225899744446654454468877654433211100000000333268875684332158998852235654443222111100000"
+  },
+  {
+   "type": "line",
+   "id": "L019",
+   "who": "A",
+   "look": "cam",
+   "text": "On marque une dernière pause. À tout de suite.",
+   "start": 221.711,
+   "dur": 2.747,
+   "env": "04799987789886543321122321004899899875557999645798977753331002566544332232222211000000000000000000000378731366531344347763210233211000000"
+  },
+  {
+   "type": "media",
+   "clip": "HC_PUB_2",
+   "start": 225.157,
+   "dur": 15.52,
+   "title": "Publicité 2 — « Vent d'Ouest »"
+  },
+  {
+   "type": "line",
+   "id": "L020",
+   "who": "A",
+   "look": "cam",
+   "text": "C'est la fin de ce numéro de Hors Champ. Merci de nous avoir suivis. La semaine prochaine, nous partirons à la montagne.",
+   "start": 241.577,
+   "dur": 6.192,
+   "env": "013445699688876422212798766457853333898667866688895458998457897213688534544433346543222100000000000000113467889744554445543466887646987544777623433225665433444322100000000000011111111102366545433788665324368975345478666655556531000024669994210477333112444457624544566766666566766665212677654332222222111100000"
+  },
+  {
+   "type": "line",
+   "id": "L021",
+   "who": "A",
+   "look": "wide",
+   "text": "D'ici là, gardez l'œil ouvert : il se passe toujours quelque chose, juste à côté du cadre. Bonne soirée !",
+   "start": 248.22,
+   "dur": 6.549,
+   "env": "023455566665556566557999887666632100000000004456469874443357775689897567986554578654333342222111000000000000000000047955554446983116766544443100001366676633445689543101389644312698754333677543323322221210000000013654556765443147662125874227874444553233776543322221111000000000000000000002334599967754469999875689877554322100000"
+  },
+  {
+   "type": "media",
+   "clip": "HC_GENERIQUE_FIN",
+   "start": 255.469,
+   "dur": 12.0,
+   "title": "Générique de fin"
+  }
+ ],
+ "set": "horschamp",
+ "cams": [
+  {
+   "id": 1,
+   "name": "CAM 1",
+   "role": "Large"
+  },
+  {
+   "id": 2,
+   "name": "CAM 2",
+   "role": "Serré"
+  },
+  {
+   "id": 3,
+   "name": "CAM 3",
+   "role": "Duplex"
+  }
+ ],
+ "duplex": {
+  "who": "C",
+  "place": "Port de Kerlann",
+  "background": "duplex_fond.jpg"
+ }
+}

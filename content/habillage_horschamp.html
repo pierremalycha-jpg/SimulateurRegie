@@ -1,0 +1,264 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}canvas{display:block}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Habillage de l'émission « Hors Champ » (version 2.1) : génériques, reportages, cartons PUBLICITÉ et spots.
+// Identité : bleu marine, orange de coucher de soleil, et un cadre dont le titre dépasse (« hors champ »).
+// renderFrame(clip, t) dessine l'instant t sur un fond TRANSPARENT ; les images fixes (plans « Ken Burns »)
+// sont dessinées ici, les plans vidéo Higgsfield sont posés dessous par render_habillage.js.
+// Les instants des plans et des voix sont ceux de render_habillage.js (CLIPS, émission HC_*).
+const W = 1920, H = 1080, cv = document.getElementById('c'), c = cv.getContext('2d');
+const FONT = 'Inter, "Helvetica Neue", Arial, sans-serif', SERIF = 'Caladea, "Bitstream Charter", "DejaVu Serif", serif';
+const NAVY = '#0b1f33', ORANGE = '#ff7a2f', TEAL = '#27c3b0', SAND = '#f4ead8';
+const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const seg = (t, a, b) => cl((t - a) / (b - a));
+const eo = (x) => 1 - Math.pow(1 - cl(x), 3), eio = (x) => { x = cl(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const inout = (t, a, b, cc, d) => Math.min(eo(seg(t, a, b)), 1 - eio(seg(t, cc, d)));
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// images fixes : fournies par render_habillage.js (adresses data:, pour que le canevas reste lisible)
+const IMG = {};
+window.loadImages = async (map) => {
+  await Promise.all(Object.entries(map).map(([k, url]) => new Promise((res, rej) => { const im = new Image(); im.onload = () => { IMG[k] = im; res(); }; im.onerror = rej; im.src = url; })));
+  return Object.keys(IMG).length;
+};
+
+function txt(s, x, y, size, o = {}) {
+  const { weight = 700, color = '#fff', align = 'center', alpha = 1, ls = 0, base = 'middle', shadow = 0, glowCol = 'rgba(0,0,0,0.75)', font = FONT, style = '' } = o;
+  if (alpha <= 0) return;
+  c.save();
+  c.font = `${style} ${weight} ${size}px ${font}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = base; c.globalAlpha = cl(alpha);
+  c.letterSpacing = ls + 'px';
+  if (shadow) { c.shadowColor = glowCol; c.shadowBlur = shadow; }
+  c.fillText(s, x + (align === 'center' ? ls / 2 : 0), y);
+  c.restore();
+}
+function tw(s, size, weight = 800, ls = 0, font = FONT) { c.save(); c.font = `${weight} ${size}px ${font}`; c.letterSpacing = ls + 'px'; const w = c.measureText(s).width - ls; c.restore(); return w; }
+function veil(a, col = '#000') { if (a <= 0) return; c.save(); c.globalAlpha = cl(a); c.fillStyle = col; c.fillRect(0, 0, W, H); c.restore(); }
+function shadeBL(a) {
+  if (a <= 0) return;
+  c.save(); const g = c.createLinearGradient(0, H, 0, H - 430);
+  g.addColorStop(0, `rgba(3,10,20,${0.7 * a})`); g.addColorStop(1, 'rgba(3,10,20,0)');
+  c.fillStyle = g; c.fillRect(0, H - 430, W, 430); c.restore();
+}
+function shade(cx, cy, rx, ry, a) {
+  if (a <= 0) return;
+  c.save(); c.translate(cx, cy); c.scale(1, ry / rx);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, `rgba(3,10,20,${0.6 * a})`); g.addColorStop(1, 'rgba(3,10,20,0)');
+  c.fillStyle = g; c.fillRect(-rx, -rx, 2 * rx, 2 * rx); c.restore();
+}
+
+// Plan « Ken Burns » : image fixe, cadrage qui glisse lentement de A à B.
+// A, B : [cx, cy, z] — centre du cadre (0..1 dans l'image) et grossissement (1 = l'image remplit juste l'écran).
+function kb(name, u, A, B, alpha = 1, box = [0, 0, W, H]) {
+  const im = IMG[name]; if (!im || alpha <= 0) return;
+  const k = eio(u * 0.85 + 0.075); // départ et arrivée adoucis, sans arrêt
+  const [bx, by, bw, bh] = box;
+  const cover = Math.max(bw / im.width, bh / im.height), z = lerp(A[2], B[2], k), s = cover * z;
+  const vw = bw / s, vh = bh / s;
+  let sx = lerp(A[0], B[0], k) * im.width - vw / 2, sy = lerp(A[1], B[1], k) * im.height - vh / 2;
+  sx = cl(sx, 0, im.width - vw); sy = cl(sy, 0, im.height - vh);
+  c.save(); c.globalAlpha = cl(alpha); c.imageSmoothingQuality = 'high';
+  c.drawImage(im, sx, sy, vw, vh, bx, by, bw, bh); c.restore();
+}
+// suite de plans fixes : [image, début, fin, A, B]
+function stills(t, list) { for (const [n, a, b, A, B] of list) if (t >= a && t < b) kb(n, (t - a) / (b - a), A, B); }
+
+// ---------- logo : « HORS » dépasse du cadre où est écrit « CHAMP » ----------
+function logo(cx, cy, s, alpha, r = 1, tag = true) {
+  if (alpha <= 0) return;
+  const cw = tw('CHAMP', 132 * s, 900, 6 * s), fw = cw + 110 * s, fh = 190 * s;
+  const fx = cx - fw / 2 + 40 * s, fy = cy - fh / 2 + 30 * s;
+  // cadre (se dessine), légèrement décalé vers la droite et le bas
+  const k = eio(seg(r, 0, 0.5)), per = 2 * (fw + fh);
+  c.save(); c.globalAlpha = cl(alpha); c.strokeStyle = '#ffffff'; c.lineWidth = 7 * s; c.lineJoin = 'miter';
+  c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 16 * s;
+  c.setLineDash([per * k, per]); c.strokeRect(fx, fy, fw, fh); c.restore();
+  // « CHAMP » dans le cadre
+  const k2 = eo(seg(r, 0.25, 0.7));
+  txt('CHAMP', fx + fw / 2, fy + fh / 2 + 6 * s, 132 * s, { weight: 900, ls: 6 * s + (1 - k2) * 30 * s, alpha: alpha * k2, shadow: 24 * s, glowCol: 'rgba(0,0,0,0.65)' });
+  // « HORS » arrive de l'extérieur et reste à cheval sur le coin haut gauche du cadre
+  const k3 = eo(seg(r, 0.45, 0.85)), hx = fx - 30 * s - (1 - k3) * 260 * s, hy = fy - 4 * s;
+  const hw = tw('HORS', 96 * s, 900, 4 * s);
+  c.save(); c.globalAlpha = alpha * k3; c.fillStyle = ORANGE; c.fillRect(hx - 18 * s, hy - 58 * s, hw + 36 * s, 112 * s); c.restore();
+  txt('HORS', hx + hw / 2, hy + 2 * s, 96 * s, { weight: 900, ls: 4 * s, color: NAVY, alpha: alpha * k3 });
+  if (tag) txt('JUSTE À CÔTÉ DU CADRE', cx + 40 * s, fy + fh + 56 * s, 34 * s, { weight: 600, ls: 9 * s, color: SAND, alpha: alpha * eo(seg(r, 0.75, 1)), shadow: 14 * s, glowCol: 'rgba(0,0,0,0.85)' });
+}
+// petit logo (coins de l'image)
+function bug(x, y, s, alpha) { logo(x, y, s, alpha, 1, false); }
+
+// ---------- GÉNÉRIQUE DE DÉBUT (12 s) ----------
+// 0 → 6,04 s : vol au-dessus de la côte (vidéo) ; 6,04 → 12 s : le port au crépuscule (image fixe) et le logo.
+const GEN_WORDS = [['À CÔTÉ', 0.9, 2.5], ['AILLEURS', 2.6, 4.2], ['AUTREMENT', 4.3, 5.9]];
+function HC_GENERIQUE(t) {
+  veil(1 - seg(t, 0, 0.5));
+  stills(t, [['r2_quai', 6.04, 12.01, [0.55, 0.45, 1.25], [0.5, 0.5, 1.05]]]);
+  // un cadre blanc se pose sur l'image, puis glisse : une partie du paysage reste dehors
+  const f = inout(t, 0.4, 1.0, 5.6, 6.0), off = eo(seg(t, 1.2, 5.4));
+  if (f > 0) {
+    const fw = 1200, fh = 675, fx = W / 2 - fw / 2 + off * 210, fy = H / 2 - fh / 2 + off * 60;
+    c.save(); c.globalAlpha = 0.42 * f; c.fillStyle = '#03101c';
+    c.beginPath(); c.rect(0, 0, W, H); c.rect(fx, fy, fw, fh); c.fill('evenodd'); c.restore();
+    c.save(); c.globalAlpha = f; c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(fx, fy, fw, fh); c.restore();
+    for (const [w, a, b] of GEN_WORDS) txt(w, fx - 40, fy - 70, 54, { weight: 800, align: 'left', ls: 10, alpha: inout(t, a, a + 0.35, b - 0.3, b) * f, shadow: 18, glowCol: 'rgba(0,0,0,0.8)' });
+  }
+  // impact de la musique (≈ 8 s) : le logo
+  shade(W / 2, H / 2, 760, 330, eo(seg(t, 6.6, 7.6)));
+  logo(W / 2 - 30, H / 2 - 20, 1.25, 1, seg(t, 7.3, 9.4));
+  veil(0.15 * (1 - seg(t, 6.04, 6.6)), '#fff'); // petit éclair blanc sur la coupe
+}
+
+// ---------- GÉNÉRIQUE DE FIN (12 s) ----------
+const CREDITS = [['PRÉSENTATION', 'Julien Arnaud'], ['EN DUPLEX DE KERLANN', 'Léa Morvan'], ['REPORTAGES', 'La rédaction de Hors Champ'], ['RÉALISATION', 'Les étudiants en régie']];
+function HC_GENERIQUE_FIN(t) {
+  stills(t, [['fin_phare', 0, 12.01, [0.62, 0.48, 1.18], [0.55, 0.5, 1.0]]]);
+  veil(1 - seg(t, 0, 0.5));
+  const d = 1.95, t0 = 0.6;
+  CREDITS.forEach(([role, name], i) => {
+    const a = t0 + i * d, a2 = inout(t, a, a + 0.45, a + d - 0.35, a + d);
+    if (a2 <= 0) return;
+    const x = 140 + (1 - eo(seg(t, a, a + 0.6))) * -30;
+    shadeBL(a2);
+    c.save(); c.globalAlpha = a2; c.fillStyle = ORANGE; c.fillRect(110, 820, 12, 138); c.restore();
+    txt(role, x, 852, 28, { weight: 700, align: 'left', color: SAND, ls: 8, alpha: a2, shadow: 12, glowCol: 'rgba(0,0,0,0.9)' });
+    txt(name, x, 918, 68, { weight: 800, align: 'left', alpha: a2, shadow: 18, glowCol: 'rgba(0,0,0,0.85)' });
+  });
+  const L = seg(t, 8.6, 10.4);
+  if (L > 0) { shade(W / 2, H / 2, 720, 300, eo(seg(t, 8.4, 9.2))); logo(W / 2 - 30, H / 2 - 30, 1.0, 1, L); }
+  veil(eio(seg(t, 10.9, 11.85)));
+}
+
+// ---------- cartons PUBLICITÉ ----------
+function pubCard(t, T) {
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#08192b'); g.addColorStop(1, '#123a5a');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // houle discrète
+  c.save(); c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineWidth = 3;
+  for (let i = 0; i < 9; i++) { c.beginPath(); for (let x = 0; x <= W; x += 24) { const y = 640 + i * 52 + Math.sin(x * 0.006 + t * 1.3 + i) * 14; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
+  c.restore();
+  const k = eo(seg(t, 0.05, 0.6)), out = eio(seg(t, T - 0.25, T));
+  const word = 'PUBLICITÉ', ww = tw(word, 140, 900, 14), fw = ww + 160, fh = 260, fx = W / 2 - fw / 2 + 50 * k, fy = H / 2 - fh / 2 + 24 * k;
+  c.save(); c.globalAlpha = k; c.strokeStyle = '#fff'; c.lineWidth = 7; c.strokeRect(fx, fy, fw, fh); c.restore();
+  txt(word, W / 2, H / 2 + 4, 140, { weight: 900, ls: 14 + (1 - k) * 40, alpha: k, shadow: 26, glowCol: 'rgba(0,0,0,0.6)' });
+  c.save(); c.globalAlpha = k; c.fillStyle = ORANGE; c.fillRect(fx - 26, fy - 26, 90 * k, 14); c.fillRect(fx - 26, fy - 26, 14, 90 * k); c.restore();
+  txt('HORS CHAMP', W / 2, H - 110, 28, { weight: 800, ls: 8, color: SAND, alpha: k * 0.9 });
+  veil(out);
+}
+const PUB_T = { adStart: 2.0, adEnd: 13.5, dur: 15.5 };
+
+// Spot 1 — AMARRE (ciré) : plan vidéo de la tempête, puis plan final (image + panneau jaune)
+function HC_PUB_1(t) {
+  const T = PUB_T;
+  if (t < T.adStart) return pubCard(t, T.adStart);
+  if (t >= T.adEnd) return pubCard(t - T.adEnd, T.dur - T.adEnd);
+  veil(1 - seg(t, T.adStart, T.adStart + 0.2));
+  txt('AMARRE', 110, H - 100, 40, { weight: 900, align: 'left', ls: 12, color: '#ffd21f', alpha: inout(t, 2.5, 3.0, 7.6, 8.0), shadow: 20, glowCol: 'rgba(0,0,0,0.9)' });
+  const p = 8.04;
+  if (t >= p) {
+    const u = t - p, k = eo(seg(u, 0, 0.55));
+    kb('pub1', seg(u, 0, 5.5), [0.62, 0.42, 1.35], [0.62, 0.4, 1.2], 1, [0, 0, W * 0.5, H]);
+    c.save(); c.fillStyle = '#ffd21f'; c.fillRect(W - W * 0.5 * k, 0, W * 0.5 + 2, H); c.restore();
+    const x = W * 0.75, a = eo(seg(u, 0.35, 0.95)), b = eo(seg(u, 0.9, 1.5));
+    txt('AMARRE', x, 470 + (1 - a) * 24, 150, { weight: 900, ls: 16, color: NAVY, alpha: a });
+    c.save(); c.globalAlpha = a; c.fillStyle = NAVY; c.fillRect(x - 170 * a, 562, 340 * a, 6); c.restore();
+    txt('Le ciré qui ne craint rien,', x, 640, 50, { weight: 600, color: NAVY, alpha: b });
+    txt('sauf le soleil.', x, 706, 50, { weight: 600, style: 'italic', color: NAVY, alpha: eo(seg(u, 1.6, 2.2)) });
+  }
+  veil(eio(seg(t, T.adEnd - 0.2, T.adEnd)));
+}
+
+// Spot 2 — VENT D'OUEST (galettes) : image de la table du petit-déjeuner, puis plan final
+function HC_PUB_2(t) {
+  const T = PUB_T;
+  if (t < T.adStart) return pubCard(t, T.adStart);
+  if (t >= T.adEnd) return pubCard(t - T.adEnd, T.dur - T.adEnd);
+  const p = 8.2;
+  if (t < p + 0.6) kb('pub2', seg(t, T.adStart, p + 0.6), [0.36, 0.6, 1.0], [0.3, 0.62, 1.3]);
+  veil(1 - seg(t, T.adStart, T.adStart + 0.2));
+  if (t >= p) {
+    const u = t - p, k = eo(seg(u, 0, 0.6));
+    c.save(); c.globalAlpha = k;
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0f2f5c'); g.addColorStop(1, '#081a36'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(255,255,255,0.10)'; c.lineWidth = 4; // le vent
+    for (let i = 0; i < 6; i++) { c.beginPath(); for (let x = 0; x <= W; x += 20) { const y = 160 + i * 150 + Math.sin(x * 0.004 + u * 1.6 + i * 0.7) * 26; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
+    c.restore();
+    // la galette dans un médaillon
+    const r = 300 * k;
+    if (r > 1) { c.save(); c.beginPath(); c.arc(560, H / 2, r, 0, 7); c.clip(); kb('pub2', seg(u, 0, 5.3), [0.3, 0.6, 1.9], [0.3, 0.6, 2.05], 1, [260, H / 2 - 300, 600, 600]); c.restore();
+      c.save(); c.globalAlpha = k; c.strokeStyle = SAND; c.lineWidth = 8; c.beginPath(); c.arc(560, H / 2, r, 0, 7); c.stroke(); c.restore(); }
+    const x = 1300, a = eo(seg(u, 0.4, 1.0)), b = eo(seg(u, 0.9, 1.5));
+    txt('VENT', x, 380 + (1 - a) * 20, 140, { weight: 700, font: SERIF, ls: 10, color: SAND, alpha: a });
+    txt("D'OUEST", x, 520 + (1 - a) * 20, 140, { weight: 700, font: SERIF, ls: 10, color: SAND, alpha: a });
+    txt('GALETTES PUR BEURRE', x, 618, 30, { weight: 700, ls: 9, color: ORANGE, alpha: a });
+    txt('La galette qui sent bon la maison.', x, 720, 46, { weight: 500, style: 'italic', color: '#ffffff', alpha: b });
+  }
+  veil(eio(seg(t, T.adEnd - 0.2, T.adEnd)));
+}
+
+// ---------- REPORTAGES ----------
+function title(l1, l2, a) {
+  if (a <= 0) return;
+  shadeBL(a);
+  c.save(); c.globalAlpha = a; c.fillStyle = ORANGE; c.fillRect(110, 800, 14, 150); c.restore();
+  txt(l1, 155, 870, 76, { weight: 900, align: 'left', alpha: a, ls: 3, shadow: 18, glowCol: 'rgba(0,0,0,0.9)' });
+  txt(l2, 155, 932, 40, { weight: 500, align: 'left', alpha: a, color: SAND, shadow: 14, glowCol: 'rgba(0,0,0,0.9)' });
+}
+// synthé : nom + fonction (coin orange qui dépasse, comme le logo)
+function lower(l1, l2, a) {
+  if (a <= 0) return;
+  const k = eo(a), w = Math.max(tw(l1, 52, 800), tw(l2, 32, 500)) + 90;
+  c.save(); c.globalAlpha = cl(a * 1.5);
+  c.fillStyle = 'rgba(11,31,51,0.9)'; c.fillRect(120, 842, w * k, 128);
+  c.fillStyle = ORANGE; c.fillRect(108, 830, 60 * k, 12); c.fillRect(108, 830, 12, 60 * k);
+  c.beginPath(); c.rect(120, 842, w * k, 128); c.clip();
+  txt(l1, 156, 896, 52, { weight: 800, align: 'left' });
+  txt(l2, 156, 946, 32, { weight: 500, align: 'left', color: SAND });
+  c.restore();
+}
+function signature(t, end) {
+  const s = Math.min(eo(seg(t, end - 3.6, end - 3.0)), 1 - eio(seg(t, end - 1.4, end - 1.0)));
+  if (s > 0) { shadeBL(s * 0.6); txt('Un reportage de la rédaction de Hors Champ', W / 2, 1030, 34, { weight: 500, alpha: s, color: SAND, shadow: 14, glowCol: 'rgba(0,0,0,0.95)' }); }
+}
+
+// « Les gardiens de la dune » (34,6 s). Plans vidéo (dessous) : bénévoles 0 → 6,04 ; interview 14,24 → 20,28.
+const REP1 = 34.6;
+function HC_REPORTAGE_1(t) {
+  stills(t, [
+    ['r1_mains', 6.04, 10.04, [0.55, 0.55, 1.08], [0.5, 0.5, 1.28]],
+    ['r1_plantation', 10.04, 14.24, [0.72, 0.55, 1.55], [0.6, 0.5, 1.25]],
+    ['r1_itw', 20.28, 23.5, [0.62, 0.62, 1.7], [0.6, 0.6, 1.55]],
+    ['r1_ganivelles', 23.5, 28.6, [0.4, 0.55, 1.3], [0.5, 0.5, 1.05]],
+    ['r1_plantation', 28.6, REP1 + 0.01, [0.5, 0.5, 1.12], [0.5, 0.48, 1.0]],
+  ]);
+  veil(1 - seg(t, 0, 0.4));
+  title('LES GARDIENS DE LA DUNE', 'Plage de Kerlann — Bretagne', inout(t, 0.6, 1.2, 5.0, 5.6));
+  const u = t - 14.24;
+  lower('Maëlle KERHERVÉ', 'Bénévole, association Dunes vivantes', Math.min(seg(u, 0.5, 1.1), 1 - seg(u, 6.0, 6.6)));
+  signature(t, REP1);
+  veil(eio(seg(t, REP1 - 1.0, REP1 - 0.1)));
+}
+
+// « Le charpentier des flots » (30,6 s). Plans vidéo : atelier 0 → 6,04 ; interview 14,4 → 18,6.
+const REP2 = 30.6;
+function HC_REPORTAGE_2(t) {
+  stills(t, [
+    ['r2_mains', 6.04, 10.64, [0.45, 0.5, 1.05], [0.42, 0.55, 1.25]],
+    ['r2_atelier', 10.64, 14.4, [0.7, 0.55, 1.5], [0.6, 0.55, 1.3]],
+    ['r2_itw', 18.6, 23.6, [0.62, 0.78, 1.9], [0.66, 0.76, 1.65]],
+    ['r2_quai', 23.6, REP2 + 0.01, [0.5, 0.55, 1.0], [0.42, 0.6, 1.22]],
+  ]);
+  veil(1 - seg(t, 0, 0.4));
+  title('LE CHARPENTIER DES FLOTS', 'Port de Kerlann — Bretagne', inout(t, 0.6, 1.2, 5.0, 5.6));
+  const u = t - 14.4;
+  lower('Yann LE BIHAN', 'Charpentier de marine', Math.min(seg(u, 0.5, 1.1), 1 - seg(u, 6.0, 6.6)));
+  // le bateau prêt à reprendre la mer
+  const b = inout(t, 25.0, 25.6, 27.6, 28.2);
+  if (b > 0) { shade(W / 2, 150, 700, 110, b); txt("L'Hirondelle — construite en 1924", W / 2, 150, 44, { weight: 600, alpha: b, color: SAND, shadow: 16, glowCol: 'rgba(0,0,0,0.9)' }); }
+  signature(t, REP2);
+  veil(eio(seg(t, REP2 - 1.0, REP2 - 0.1)));
+}
+
+const CLIPS = { HC_GENERIQUE, HC_GENERIQUE_FIN, HC_PUB_1, HC_PUB_2, HC_REPORTAGE_1, HC_REPORTAGE_2 };
+window.renderFrame = (clip, t) => { c.clearRect(0, 0, W, H); CLIPS[clip](t); return cv.toDataURL('image/png'); };
+</script>
+</body></html>

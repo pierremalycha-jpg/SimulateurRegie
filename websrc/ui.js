@@ -1,6 +1,6 @@
 // Interface de pilotage du simulateur (poste de l'enseignant).
 import * as THREE from 'three';
-import { Studio, STAGE, SENSOR_H, hfovFromFocal, FOCAL_MIN, FOCAL_MAX } from './scene.js';
+import { Studio, STAGE, SENSOR_H, hfovFromFocal, FOCAL_MIN, FOCAL_MAX, setOf } from './scene.js';
 import { Stadium, hudModel, PITCH } from './stadium.js';
 import { connect, showTime, post, serverNow } from './sync.js';
 import { Scripte, plateauCues, footCues, plateauCountdown } from './annonces.js';
@@ -43,6 +43,7 @@ const SDI = { 1: 1, 2: 3, 3: 2, 4: 4 }; // DeckLink Duo 2 : périphérique -> co
 const TIER = ['1080p à 50 images/s, contours lissés', '1080p à 50 images/s', '1080p à 25 images/s, contours lissés', '1080p à 25 images/s', '720p à 25 images/s', '540p à 25 images/s'];
 
 let state = null, scenario = null, scenarioKey = '', layout = null, sel = 2;
+let setName = 'pleincadre', planMode = ''; // décor de l'émission ; plan affiché : « studio » ou « duplex » (Hors Champ, CAM 3)
 let dragging = null, localEdit = 0, dirty = false;
 let listen = null; // null = automatique (écoute si CasparCG absent)
 
@@ -53,7 +54,7 @@ try {
   renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1); renderer.setSize(640, 360, false);
   studio = new Studio(); studio.attachRenderer(renderer);
-  glCanvas.addEventListener('webglcontextrestored', () => studio.attachRenderer(renderer));
+  glCanvas.addEventListener('webglcontextrestored', () => studio.attachRenderer(renderer)); // (studio : le plateau en cours, même après un changement de décor)
 } catch (e) { console.error(e); }
 const monitors = [...document.querySelectorAll('.mon[data-cam]')].map((f) => ({ id: +f.dataset.cam, fig: f, ctx: f.querySelector('canvas').getContext('2d'), cap: f.querySelector('figcaption') }));
 monitors.forEach((m) => m.fig.addEventListener('click', () => select(m.id)));
@@ -110,28 +111,46 @@ function miniHud(ctx, id, t) {
 // ---------- plan du plateau ----------
 const plan = $('#plan');
 const gStatic = svg('g', {}, plan), gCams = svg('g', {}, plan);
+// lieu où se trouve une caméra : le plateau, ou le lieu du duplex (Hors Champ : CAM 3, coordonnées comptées depuis
+// la correspondante)
+const placeOf = (id) => (setOf(setName).duplexCam === id ? 'duplex' : 'studio');
 function buildPlan() {
+  const mode = placeOf(sel), S = setOf(setName);
+  if (mode + setName === planMode) return; planMode = mode + setName;
+  gStatic.textContent = '';
   svg('rect', { x: -6.7, y: -4.3, width: 13.4, height: 12.5, rx: 0.15, fill: '#10131a', stroke: '#2a2f3b', 'stroke-width': 0.03 }, gStatic);
   for (let x = -6; x <= 6; x++) svg('line', { x1: x, y1: -4.3, x2: x, y2: 8.2, stroke: '#171b24', 'stroke-width': 0.02 }, gStatic);
   for (let z = -4; z <= 8; z++) svg('line', { x1: -6.7, y1: z, x2: 6.7, y2: z, stroke: '#171b24', 'stroke-width': 0.02 }, gStatic);
+  const label = (x, y, txt, o = {}) => { const t = svg('text', { x, y, 'text-anchor': 'middle', 'font-size': 0.26, fill: '#7f8bd6', ...o }, gStatic); t.textContent = txt; return t; };
+  const person = (k, p, col) => {
+    const x = mode === 'duplex' ? 0 : p.x, z = mode === 'duplex' ? 0 : p.z;
+    svg('circle', { cx: x, cy: z, r: 0.27, fill: col, stroke: '#fff', 'stroke-width': 0.03 }, gStatic);
+    svg('line', { x1: x, y1: z, x2: x + Math.sin(p.yaw) * 0.42, y2: z + Math.cos(p.yaw) * 0.42, stroke: '#fff', 'stroke-width': 0.05 }, gStatic);
+    label(x, z - 0.42, ((people()[k] || {}).name || k).split(' ')[0], { 'font-size': 0.27, fill: '#e8eaf0', id: 'pl' + k });
+  };
+  if (mode === 'duplex') { // quai du port : la correspondante, le fond (photo) derrière elle
+    svg('rect', { x: -6.7, y: -4.3, width: 13.4, height: 2.3, fill: '#13324a', opacity: 0.8 }, gStatic);
+    label(0, -3.3, 'FOND : PHOTO DU PORT (à 10 m derrière la correspondante)', { fill: '#9cc3e6' });
+    svg('line', { x1: -6.7, y1: -2, x2: 6.7, y2: -2, stroke: '#c9b79a', 'stroke-width': 0.08 }, gStatic);
+    for (const [x, z] of [[-3.2, -1.6], [3.6, -1.7]]) svg('circle', { cx: x, cy: z, r: 0.18, fill: '#4a3a2c', stroke: '#c9b79a', 'stroke-width': 0.03 }, gStatic);
+    label(0, 8.0, 'LIEU DU DUPLEX — QUAI (vu seulement par la CAM 3)', { fill: '#667085' });
+    for (const [k, p] of Object.entries(S.people)) if (p.stand) person(k, p, '#2f5d7c');
+    return;
+  }
   svg('path', { d: 'M -6.3 -1.2 Q 0 -6.6 6.3 -1.2', fill: 'none', stroke: '#3b4a86', 'stroke-width': 0.14 }, gStatic);
-  svg('circle', { cx: 0, cy: 0, r: STAGE.riserR, fill: '#1a1e29', stroke: '#4fd6ff', 'stroke-width': 0.03 }, gStatic);
+  svg('circle', { cx: 0, cy: 0, r: STAGE.riserR, fill: '#1a1e29', stroke: S.duplexCam ? '#ff7a2f' : '#4fd6ff', 'stroke-width': 0.03 }, gStatic);
   svg('rect', { x: -2.15, y: -2.95, width: 4.3, height: 0.14, fill: '#27207a', stroke: '#6f7cff', 'stroke-width': 0.02 }, gStatic);
-  const t0 = svg('text', { x: 0, y: -3.15, 'text-anchor': 'middle', 'font-size': 0.26, fill: '#7f8bd6' }, gStatic); t0.textContent = 'ÉCRAN — FOND DE DÉCOR';
+  label(0, -3.15, 'ÉCRAN — FOND DE DÉCOR');
   // zone interdite derrière la ligne des 180°
   svg('rect', { x: -6.7, y: -4.3, width: 13.4, height: 4.25, fill: '#ff5a52', opacity: 0.045 }, gStatic);
   svg('line', { x1: -6.5, y1: -0.05, x2: 6.5, y2: -0.05, stroke: '#ff5a52', 'stroke-width': 0.03, 'stroke-dasharray': '0.18 0.14', opacity: 0.8 }, gStatic);
-  const t1 = svg('text', { x: -6.4, y: -0.2, 'font-size': 0.24, fill: '#ff8a84' }, gStatic); t1.textContent = 'ligne des 180°';
-  const D = STAGE.desk;
-  svg('rect', { x: -D.w / 2, y: D.z - D.d / 2, width: D.w, height: D.d, rx: 0.06, fill: '#d9d6cf', stroke: '#8d8a84', 'stroke-width': 0.02 }, gStatic);
-  for (const k of ['A', 'B']) {
-    const p = STAGE.people[k];
-    svg('circle', { cx: p.x, cy: p.z, r: 0.27, fill: k === 'A' ? '#9c2440' : '#24406e', stroke: '#fff', 'stroke-width': 0.03 }, gStatic);
-    svg('line', { x1: p.x, y1: p.z, x2: p.x + Math.sin(p.yaw) * 0.42, y2: p.z + Math.cos(p.yaw) * 0.42, stroke: '#fff', 'stroke-width': 0.05 }, gStatic);
-    const t = svg('text', { x: p.x, y: p.z - 0.42, 'text-anchor': 'middle', 'font-size': 0.27, fill: '#e8eaf0', id: 'pl' + k }, gStatic); t.textContent = k;
-  }
+  label(-6.4, -0.2, 'ligne des 180°', { 'text-anchor': 'start', 'font-size': 0.24, fill: '#ff8a84' });
+  const D = STAGE.desk, W = S.deskW;
+  svg('rect', { x: -W / 2, y: D.z - D.d / 2, width: W, height: D.d, rx: 0.06, fill: '#d9d6cf', stroke: '#8d8a84', 'stroke-width': 0.02 }, gStatic);
+  const cols = { A: S.duplexCam ? '#1f2f45' : '#9c2440', B: '#24406e' };
+  for (const [k, p] of Object.entries(S.people)) if (!p.stand) person(k, p, cols[k]);
   for (const s of [-1, 1]) svg('circle', { cx: s * 3.7, cy: -2.3, r: 0.3, fill: '#2f7d4f' }, gStatic);
-  const t2 = svg('text', { x: 0, y: 8.0, 'text-anchor': 'middle', 'font-size': 0.26, fill: '#667085' }, gStatic); t2.textContent = 'RÉGIE / PUBLIC';
+  label(0, 8.0, S.duplexCam ? 'RÉGIE / PUBLIC — la CAM 3 est au lieu du duplex' : 'RÉGIE / PUBLIC', { fill: '#667085' });
 }
 const camEls = {};
 function buildCams() {
@@ -154,8 +173,12 @@ function buildCams() {
 function drawCams() {
   if (!layout) return;
   let cross = false;
+  buildPlan();
   for (const c of layout.cameras) {
     const e = camEls[c.id]; if (!e) continue;
+    // (Hors Champ : le plan montre soit le plateau, soit le lieu du duplex ; on n'y dessine que les caméras qui y sont)
+    const here = placeOf(c.id) === placeOf(sel); e.g.style.display = here ? '' : 'none';
+    if (!here) continue;
     const a = Math.atan2(c.tz - c.z, c.tx - c.x), h = hfovFromFocal(c.focal) / 2;
     const R = Math.max(2, Math.hypot(c.tx - c.x, c.tz - c.z) + 1.4);
     const p = (ang) => `${c.x + Math.cos(ang) * R},${c.z + Math.sin(ang) * R}`;
@@ -167,7 +190,7 @@ function drawCams() {
     e.label.setAttribute('x', c.x - Math.cos(a) * 0.75); e.label.setAttribute('y', c.z - Math.sin(a) * 0.75 + 0.1);
     e.label.textContent = c.id;
     e.g.setAttribute('opacity', c.id === sel ? 1 : 0.8);
-    if (c.z < -0.05) cross = true;
+    if (c.z < -0.05 && placeOf(c.id) === 'studio') cross = true;
   }
   $('#warn180').hidden = !cross;
 }
@@ -199,7 +222,8 @@ function select(id) {
   sel = id;
   monitors.forEach((m) => m.fig.classList.toggle('sel', m.id === id));
   document.querySelectorAll('#camtabs button').forEach((b) => b.classList.toggle('sel', +b.dataset.cam === id));
-  drawCams(); drawPanel();
+  drawCams(); drawPanel(); drawAim();
+  if (!foot) $('#planTitle').textContent = placeOf(id) === 'duplex' ? 'Lieu du duplex (CAM 3)' : 'Plan du plateau';
 }
 function shotName(h) { return h > 2.6 ? "Plan d'ensemble" : h > 1.6 ? 'Plan large' : h > 1.0 ? 'Plan taille' : h > 0.62 ? 'Plan poitrine' : h > 0.38 ? 'Plan rapproché' : 'Gros plan'; }
 function drawPanel() {
@@ -214,9 +238,23 @@ function drawPanel() {
 $('#iFocal').addEventListener('input', (e) => { cam().focal = +s2f(+e.target.value).toFixed(1); changed(); });
 $('#iH').addEventListener('input', (e) => { cam().h = +e.target.value; changed(); });
 $('#iTH').addEventListener('input', (e) => { cam().th = +e.target.value; changed(); });
+// boutons « Viser » : les deux personnes du décor (data-aim 0 et 1), et le centre du plateau ; une personne qui n'est
+// pas au même endroit que la caméra choisie (Hors Champ : studio / duplex) ne peut pas être visée
+const aimPeople = () => Object.entries(setOf(setName).people);
+function drawAim() {
+  const bs = document.querySelectorAll('[data-aim]'), ps = aimPeople(), here = placeOf(sel);
+  bs.forEach((b) => {
+    const p = b.dataset.aim === 'C' ? null : ps[+b.dataset.aim];
+    if (p) b.textContent = ((people()[p[0]] || {}).name || p[0]).split(' ')[0];
+    b.disabled = p ? (p[1].stand ? 'duplex' : 'studio') !== here : false;
+    if (!p && b.dataset.aim === 'C') b.textContent = here === 'duplex' ? 'Duplex' : 'Plateau';
+  });
+}
 document.querySelectorAll('[data-aim]').forEach((b) => b.addEventListener('click', () => {
-  const c = cam(), k = b.dataset.aim;
-  if (k === 'C') { c.tx = 0; c.tz = 0; c.th = 1.12; } else { c.tx = STAGE.people[k].x; c.tz = STAGE.people[k].z; c.th = 1.2; }
+  const c = cam(), k = b.dataset.aim, p = k === 'C' ? null : aimPeople()[+k];
+  if (!p) { if (placeOf(sel) === 'duplex') { c.tx = 0; c.tz = 0; c.th = 1.3; } else { c.tx = 0; c.tz = 0; c.th = 1.12; } }
+  else if (p[1].stand) { c.tx = 0; c.tz = 0; c.th = 1.45; } // correspondante : au lieu du duplex, comptée depuis elle
+  else { c.tx = p[1].x; c.tz = p[1].z; c.th = 1.2; }
   changed();
 }));
 document.querySelectorAll('[data-size]').forEach((b) => b.addEventListener('click', () => {
@@ -306,8 +344,8 @@ function buildConducteur() {
     sec.addEventListener('click', () => send('/api/show', { action: 'seek', t: s.start }));
     box.append(sec);
   });
-  for (const k of ['A', 'B']) { const t = document.getElementById('pl' + k); if (t) t.textContent = people()[k].name.split(' ')[0]; }
-  const aim = document.querySelectorAll('[data-aim]'); aim[0].textContent = people().A.name.split(' ')[0]; aim[1].textContent = people().B.name.split(' ')[0];
+  for (const k of Object.keys(people())) { const t = document.getElementById('pl' + k); if (t) t.textContent = people()[k].name.split(' ')[0]; }
+  drawAim();
 }
 
 let curSec = -1, curLine = '';
@@ -407,6 +445,20 @@ function syncMedia() {
 }
 setInterval(syncMedia, 250);
 
+// Changement de décor (Plein Cadre <-> Hors Champ) : nouveau plateau pour les moniteurs, plan redessiné
+function useSet(name) {
+  name = name === 'horschamp' ? name : 'pleincadre';
+  if (name === setName) return;
+  setName = name; layout = null; dragging = null;
+  if (studio) {
+    studio.dispose(); studio = new Studio({ set: name }); studio.attachRenderer(renderer);
+    if (scenario && scenario.kind !== 'foot') studio.setScenario(scenario);
+    if (state && state.render && state.render.people) studio.setPeopleStyle(state.render.people);
+  }
+  buildPlan(); drawAim();
+  if (!foot) $('#planTitle').textContent = placeOf(sel) === 'duplex' ? 'Lieu du duplex (CAM 3)' : 'Plan du plateau';
+}
+
 // ---------- état serveur ----------
 async function loadScenario() {
   const sh = state.show, key = sh.scenario + '|' + sh.duration + '|' + (sh.rev || 0);
@@ -420,6 +472,7 @@ async function loadScenario() {
   const isFoot = !!(scenario && scenario.kind === 'foot') && ensureStadium();
   if (isFoot) { fstadium.setMatch(scenario.foot); buildFootSounds(); } else if (fstadium && foot) fstadium.disposeGpu();
   foot = isFoot; applyFootUI();
+  if (!isFoot && scenario) useSet(scenario.set);
   if (studio && !isFoot) studio.setScenario(scenario);
   curSec = -2; curLine = '?'; feedKey = ''; buildConducteur(); rebuildCues();
 }
@@ -435,7 +488,8 @@ function apply(s) {
   drawScripte(s.config);
   drawAgents(s.agents);
   drawFootPanel(s);
-  if (!dragging && Date.now() - localEdit > 700) { layout = s.layout; if (studio) studio.setLayout(layout); drawCams(); drawPanel(); }
+  if (s.show.kind !== 'foot' && s.layout) useSet(s.layout.set);
+  if (!dragging && Date.now() - localEdit > 700 && (!s.layout || !s.layout.set || s.layout.set === setName)) { layout = s.layout; if (studio) studio.setLayout(layout); drawCams(); drawPanel(); }
   if (studio && s.render && s.render.people && s.show.kind !== 'foot') studio.setPeopleStyle(s.render.people); // comme sur les sorties (rien à charger pendant le football)
   loadScenario();
   const sc = $('#scenario'), k = JSON.stringify(s.scenarios);
@@ -647,7 +701,7 @@ function applyFootUI() {
   $('#footPanel').hidden = !f; $('#plateauPanel').hidden = f;
   $('#monMedia').hidden = f; $('#mediaPanel').hidden = f; document.querySelector('.mon[data-cam="4"]').hidden = !f;
   if (f) $('#warn180').hidden = true;
-  $('#planTitle').textContent = f ? 'Plan du terrain' : 'Plan du plateau';
+  $('#planTitle').textContent = f ? 'Plan du terrain' : placeOf(sel) === 'duplex' ? 'Lieu du duplex (CAM 3)' : 'Plan du plateau';
   $('#planHint').textContent = f ? 'En direct : joueurs, ballon et ce que cadre chaque caméra.' : 'Glisser une caméra pour la déplacer, glisser son point de visée pour la cadrer.';
   if (f) buildPitchMap();
   if (!f) stopFootAudio();

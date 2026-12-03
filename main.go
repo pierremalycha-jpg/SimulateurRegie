@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "2.0"
+const version = "2.1"
 
 // ---------- configuration ----------
 
@@ -192,15 +192,33 @@ type Camera struct {
 }
 
 type Layout struct {
+	Set     string   `json:"set"` // décor auquel ce plan s'applique (pleincadre | horschamp)
 	Cameras []Camera `json:"cameras"`
 }
 
-func defaultLayout() Layout {
-	return Layout{Cameras: []Camera{
+// Plan des caméras d'origine, propre à chaque décor. Hors Champ : la CAM 3 est au lieu du duplex ; ses
+// coordonnées sont comptées depuis la correspondante (même repère que le plateau : x à droite, z vers la caméra).
+func defaultLayout(set string) Layout {
+	if set == "horschamp" {
+		return Layout{Set: set, Cameras: []Camera{
+			{1, "CAM 1", "Large", 0, 6.2, 1.55, 0, -0.4, 1.0, 12},
+			{2, "CAM 2", "Serré", 1.3, 4.2, 1.3, 0, -0.05, 1.2, 38},
+			{3, "CAM 3", "Duplex", 0.3, 3.0, 1.55, 0.35, 0, 1.42, 15},
+		}}
+	}
+	return Layout{Set: "pleincadre", Cameras: []Camera{
 		{1, "CAM 1", "Large", 0, 6.4, 1.45, 0, 0, 1.12, 12},
 		{2, "CAM 2", "Champ", 2.6, 5.0, 1.35, -0.82, -0.05, 1.2, 52},
 		{3, "CAM 3", "Contre-champ", -2.6, 5.0, 1.35, 0.82, -0.05, 1.2, 52},
 	}}
+}
+
+// fichier du plan des caméras d'un décor (celui de Plein Cadre garde son nom d'avant la 2.1)
+func layoutFile(set string) string {
+	if set == "horschamp" {
+		return "plateau_horschamp.json"
+	}
+	return "plateau.json"
 }
 
 type Overlay struct {
@@ -214,7 +232,7 @@ type App struct {
 	dir     string // dossier de l'exécutable
 	medias  string
 	cfg     Config
-	layout  Layout
+	layouts map[string]Layout // plan des caméras de chaque décor
 	overlay Overlay
 	show    *Show
 	caspar  *Caspar
@@ -269,6 +287,7 @@ func duplicateDevice(outs []Output) int {
 
 // stateJSON construit l'état complet diffusé à l'interface et aux pages caméra.
 func (a *App) stateJSON() []byte {
+	set := a.show.CurrentSet() // (avant de prendre a.mu : show a son propre verrou)
 	a.mu.Lock()
 	fps := map[string]int{}
 	for id, r := range a.render.reps {
@@ -279,7 +298,7 @@ func (a *App) stateJSON() []byte {
 	st := map[string]any{
 		"version":   version,
 		"serverNow": time.Now().UnixMilli(),
-		"layout":    a.layout,
+		"layout":    a.layouts[set],
 		"overlay":   a.overlay,
 		"config":    a.cfg,
 		"camfps":    fps,
@@ -398,6 +417,11 @@ func (a *App) routes() http.Handler {
 		if err := json.Unmarshal(raw, &l); err != nil || len(l.Cameras) != 3 {
 			return fmt.Errorf("plan de plateau invalide")
 		}
+		// le plan envoyé dit à quel décor il s'applique (une interface en retard ne doit pas écraser l'autre décor)
+		if l.Set == "" {
+			l.Set = a.show.CurrentSet()
+		}
+		l.Set = setName(l.Set)
 		for i := range l.Cameras {
 			c := &l.Cameras[i]
 			c.ID = i + 1
@@ -407,16 +431,18 @@ func (a *App) routes() http.Handler {
 			c.Focal = clamp(c.Focal, 8, 160)
 		}
 		a.mu.Lock()
-		a.layout = l
+		a.layouts[l.Set] = l
 		a.mu.Unlock()
-		saveJSON(a.path("plateau.json"), l)
+		saveJSON(a.path(layoutFile(l.Set)), l)
 		return nil
 	})
 	post("/api/layout/reset", func(b map[string]any) error {
+		set := a.show.CurrentSet()
+		l := defaultLayout(set)
 		a.mu.Lock()
-		a.layout = defaultLayout()
+		a.layouts[set] = l
 		a.mu.Unlock()
-		saveJSON(a.path("plateau.json"), a.layout)
+		saveJSON(a.path(layoutFile(set)), l)
 		return nil
 	})
 	post("/api/show", func(b map[string]any) error {
@@ -610,7 +636,7 @@ func main() {
 	if d := os.Getenv("REGIESIM_DIR"); d != "" {
 		dir = d
 	}
-	a := &App{dir: dir, cfg: defaultConfig(), layout: defaultLayout(), render: newRenderState(),
+	a := &App{dir: dir, cfg: defaultConfig(), render: newRenderState(),
 		subs: map[chan []byte]struct{}{}, quit: make(chan struct{})}
 	a.medias = a.path("medias")
 	if err := loadJSON(a.path("config.json"), &a.cfg); err != nil {
@@ -642,9 +668,14 @@ func main() {
 		a.cfg.Outputs = defaultConfig().Outputs
 		a.saveConfig()
 	}
-	var l Layout
-	if loadJSON(a.path("plateau.json"), &l) == nil && len(l.Cameras) == 3 {
-		a.layout = l
+	a.layouts = map[string]Layout{}
+	for _, set := range []string{"pleincadre", "horschamp"} {
+		a.layouts[set] = defaultLayout(set)
+		var l Layout
+		if loadJSON(a.path(layoutFile(set)), &l) == nil && len(l.Cameras) == 3 {
+			l.Set = set
+			a.layouts[set] = l
+		}
 	}
 
 	fmt.Println("==============================================================")

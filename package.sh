@@ -14,8 +14,8 @@ printf '\xef\xbb\xbfCopier ici le dossier de CasparCG Server 2.5.1 (celui qui co
 # le nom du zip suit le numéro de version de main.go
 V=$(sed -n 's/^const version = "\(.*\)"$/\1/p' main.go)
 (cd dist && rm -f RegieSim-*.zip && zip -q -r "RegieSim-$V.zip" RegieSim)
-# petit zip de mise à jour : les fichiers à remplacer sur le PC de la régie depuis la 1.6 (la 2.0 n'ajoute au dossier
-# « medias » que le nouveau reportage)
-(cd dist && zip -q "RegieSim-$V-mise-a-jour.zip" RegieSim/RegieSim.exe RegieSim/LISEZ-MOI.txt RegieSim/LICENCE-Rocketbox.txt \
-  RegieSim/medias/CLIPS/REPORTAGE.mp4)
+# petit zip de mise à jour : les fichiers à remplacer ou ajouter sur le PC de la régie depuis la 1.6 (la 2.0 a refait
+# le reportage de Plein Cadre ; la 2.1 ajoute l'émission Hors Champ : son dossier et ses 6 clips)
+(cd dist && zip -q -r "RegieSim-$V-mise-a-jour.zip" RegieSim/RegieSim.exe RegieSim/LISEZ-MOI.txt RegieSim/LICENCE-Rocketbox.txt \
+  RegieSim/medias/CLIPS/REPORTAGE.mp4 RegieSim/medias/CLIPS/HC_*.mp4 RegieSim/medias/HORSCHAMP)
 ls -la dist dist/RegieSim; du -sh dist/RegieSim dist/RegieSim-"$V"*.zip

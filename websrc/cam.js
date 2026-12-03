@@ -116,7 +116,8 @@ function start(firstState) {
     if (reporting) fetch(`/api/camfps?id=${id}&fps=0&tier=${tier}&long=100&gpu=${encodeURIComponent('WebGL indisponible')}`, { method: 'POST' }).catch(() => {});
     throw e;
   }
-  studio = new Studio();
+  // décor de l'émission en cours (le plan des caméras envoyé par le simulateur dit lequel)
+  studio = new Studio({ set: firstState && firstState.layout && firstState.layout.set });
   studio.attachRenderer(renderer);
   const peopleReady = applyPeople(firstState);
   try {
@@ -178,10 +179,22 @@ async function loadScenario(sh) {
     if (loaded !== key) return; // un autre scénario a été choisi entre-temps
     const isFoot = sc.kind === 'foot';
     setEngine(isFoot);
-    if (isFoot) { stadium.setMatch(sc.foot); setDetail(q.has('detail') ? +q.get('detail') : (state && state.foot && state.foot.detail) || 0); } else studio.setScenario(sc);
+    if (isFoot) { stadium.setMatch(sc.foot); setDetail(q.has('detail') ? +q.get('detail') : (state && state.foot && state.foot.detail) || 0); } else { useSet(sc.set); studio.setScenario(sc); }
     if (renderer) resize(renderer, TIERS[tier]); // plateau : définition pleine ; football : selon le détail
     scKey = sc.id + '#' + (sc.rev || 0);
   } catch (e) { loaded = null; }
+}
+
+// Changement de décor (Plein Cadre <-> Hors Champ) : l'ancien plateau est abandonné et libère la carte graphique.
+function useSet(name) {
+  name = name === 'horschamp' ? name : 'pleincadre';
+  if (studio.setName === name) return;
+  studio.dispose();
+  studio = new Studio({ set: name });
+  studio.attachRenderer(renderer);
+  window.__studio = studio;
+  if (state && state.layout) studio.setLayout(state.layout);
+  applyPeople(state);
 }
 
 function apply(s) {

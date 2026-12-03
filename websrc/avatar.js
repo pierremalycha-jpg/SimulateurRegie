@@ -17,28 +17,47 @@ const clamp = THREE.MathUtils.clamp;
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _e = new THREE.Euler();
 
-// Les deux avatars fournis. hip : hauteur et recul du bassin une fois assis (m, repère de la personne) ;
-// scale : taille (Marc est un peu réduit pour rester dans le cadre des plans par défaut).
-export const AVATARS = {
-  A: { file: 'claire', scale: 1, hipY: 0.6, hipZ: -0.07, smile: 0.22 },
-  B: { file: 'marc', scale: 0.95, hipY: 0.6, hipZ: -0.07, smile: 0.1 },
+// Les avatars fournis. hip : hauteur et recul du bassin une fois assis (m, repère de la personne) ;
+// scale : taille (Marc est un peu réduit pour rester dans le cadre des plans par défaut) ; stand : debout, micro à
+// la main (correspondante en duplex, Hors Champ).
+export const AVATAR_CFG = {
+  claire: { file: 'claire', scale: 1, hipY: 0.6, hipZ: -0.07, smile: 0.22 },
+  marc: { file: 'marc', scale: 0.95, hipY: 0.6, hipZ: -0.07, smile: 0.1 },
+  julien: { file: 'julien', scale: 1, hipY: 0.6, hipZ: -0.07, smile: 0.16 },
+  lea: { file: 'lea', scale: 1, stand: true, smile: 0.2, mic: [-0.05, 1.17, 0.25], rest: [0.19, 0.86, 0.13] },
 };
+export const AVATARS = { A: AVATAR_CFG.claire, B: AVATAR_CFG.marc }; // Plein Cadre
+const SEEDS = { A: 1, B: 2, C: 3 };
 // Os animés de la colonne. Le premier os de la colonne (Bip01_Spine) ne bouge pas : les cuisses en dépendent, et
 // les jambes doivent rester parfaitement immobiles (elles ne sont pas redessinées à chaque image, voir scene.js).
 const SPINE = ['Bip01_Spine1', 'Bip01_Spine2', 'Bip01_Neck', 'Bip01_Head'];
 const MORPHS = ['aa', 'oh', 'ee', 'pp', 'blink', 'smile', 'browUp', 'browDown'];
 
+// micro à main (même dessin que celui des personnages stylisés, scene.js) ; x, y, z : place de la main qui le tient
+function makeMic(x, y, z) {
+  const m = new THREE.Group(); m.position.set(x, y, z); m.rotation.x = -0.35;
+  const part = (geo, color, py) => { const o = new THREE.Mesh(geo, new MeshGouraudMaterial({ color })); o.position.y = py; m.add(o); };
+  part(new THREE.CylinderGeometry(0.016, 0.012, 0.17, 12), 0x15161a, 0.04);
+  part(new THREE.SphereGeometry(0.03, 14, 10), 0x3a3d44, 0.15);
+  part(new THREE.BoxGeometry(0.048, 0.04, 0.048), 0xff7a2f, 0.1);
+  return m;
+}
+
 export class Avatar {
-  // def : { x, z, yaw } (place sur le plateau) ; deskTop : hauteur du dessus de la table (m)
-  constructor(key, def, deskTop) {
-    this.key = key; this.def = def; this.cfg = AVATARS[key]; this.deskTop = deskTop; this.seed = key === 'A' ? 1 : 2;
+  // def : { x, z, yaw } (place sur le plateau) ; deskTop : hauteur du dessus de la table (m) ; cfg : avatar
+  // (AVATAR_CFG ; par défaut celui de Plein Cadre pour cette place)
+  constructor(key, def, deskTop, cfg) {
+    this.key = key; this.def = def; this.cfg = cfg || AVATARS[key]; this.deskTop = deskTop; this.seed = SEEDS[key] || 1;
+    if (this.cfg.stand) this.deskTop = this.cfg.rest[1] - 0.03; // debout : « repos » des mains le long du corps
     this.root = new THREE.Group(); this.root.position.set(def.x, 0, def.z); this.root.rotation.y = def.yaw; this.root.visible = false;
     this.root.updateMatrixWorld(true);
     this.rootQ = this.root.quaternion.clone(); this.rootQi = this.rootQ.clone().invert();
     this.ready = false; this.R = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
     this.state = { yaw: 0, pitch: 0, mouth: 0, energy: 0, init: false };
-    this.headWorld = new THREE.Vector3(def.x, 1.3, def.z);
-    this.hands = [-1, 1].map((s) => ({ s, cur: new THREE.Vector3(s * 0.15, deskTop + 0.03, 0.31) }));
+    this.headWorld = new THREE.Vector3(def.x, this.cfg.stand ? 1.55 : 1.3, def.z);
+    this.hands = [-1, 1].map((s) => ({ s, cur: new THREE.Vector3(s * 0.15, this.deskTop + 0.03, 0.31) }));
+    // micro à main : posé dans le repère de la personne, là où la main droite le tient (voir animate)
+    if (this.cfg.mic) { this.mic = makeMic(...this.cfg.mic); this.root.add(this.mic); }
   }
 
   // direction donnée dans le repère de la personne (X à sa gauche, Y en haut, Z devant elle) -> repère du plateau
@@ -80,12 +99,14 @@ export class Avatar {
     this.root.add(model); this.root.updateMatrixWorld(true);
     const bone = (n) => { const b = model.getObjectByName(n); if (!b) throw new Error('os absent : ' + n); return b; };
 
-    // ----- pose assise (une fois pour toutes) -----
+    // ----- pose assise (une fois pour toutes) ; debout : la pose d'origine de la bibliothèque -----
     const bip = bone('Bip01'), pelvis = bone('Bip01_Pelvis');
-    pelvis.getWorldPosition(_a); bip.getWorldPosition(_b);
-    _c.set(0, cfg.hipY, cfg.hipZ).applyMatrix4(this.root.matrixWorld).sub(_a).add(_b); // nouvelle place de l'os racine
-    bip.position.copy(bip.parent.worldToLocal(_c)); bip.updateMatrixWorld(true);
-    for (const [S, s] of [['L', 1], ['R', -1]]) {
+    if (!cfg.stand) {
+      pelvis.getWorldPosition(_a); bip.getWorldPosition(_b);
+      _c.set(0, cfg.hipY, cfg.hipZ).applyMatrix4(this.root.matrixWorld).sub(_a).add(_b); // nouvelle place de l'os racine
+      bip.position.copy(bip.parent.worldToLocal(_c)); bip.updateMatrixWorld(true);
+    }
+    for (const [S, s] of (cfg.stand ? [] : [['L', 1], ['R', -1]])) {
       const thigh = bone(`Bip01_${S}_Thigh`), calf = bone(`Bip01_${S}_Calf`), foot = bone(`Bip01_${S}_Foot`), toe = bone(`Bip01_${S}_Toe0`);
       foot.getWorldPosition(_a); toe.getWorldPosition(_d).sub(_a).normalize(); const flat = _d.clone(); // pied à plat : on garde sa direction debout
       this.aim(thigh, calf, this.dir(s * 0.1, -0.04, 1));   // cuisses à l'horizontale, vers l'avant
@@ -101,7 +122,9 @@ export class Avatar {
       const up = bone(`Bip01_${S}_UpperArm`), fo = bone(`Bip01_${S}_Forearm`), hand = bone(`Bip01_${S}_Hand`), mid = bone(`Bip01_${S}_Finger2`), clav = bone(`Bip01_${S}_Clavicle`);
       const l1 = up.getWorldPosition(_a).distanceTo(fo.getWorldPosition(_b)), l2 = fo.getWorldPosition(_a).distanceTo(hand.getWorldPosition(_b));
       // doigts légèrement repliés, pour une main posée plutôt que tendue
-      for (let f = 1; f <= 4; f++) for (const k of ['', '1', '2']) { const fb = model.getObjectByName(`Bip01_${S}_Finger${f}${k}`); if (fb) this.curl(fb, 0.16); }
+      // (main qui tient le micro : doigts refermés autour du manche)
+      const grip = cfg.mic && s < 0 ? 1.05 : 0.16;
+      for (let f = 1; f <= 4; f++) for (const k of ['', '1', '2']) { const fb = model.getObjectByName(`Bip01_${S}_Finger${f}${k}`); if (fb) this.curl(fb, grip); }
       return { s, up, fo, hand, mid, clav, l1, l2, rUp: up.quaternion.clone(), rFo: fo.quaternion.clone(), rHand: hand.quaternion.clone(), h: this.hands[s < 0 ? 0 : 1],
         pole: new THREE.Vector3(), E: new THREE.Vector3(), H: new THREE.Vector3(), S: new THREE.Vector3(), d: new THREE.Vector3(), t: new THREE.Vector3() };
     });
@@ -176,6 +199,19 @@ export class Avatar {
 
     // ----- bras : mains posées sur la table, gestes quand la personne parle -----
     const rest = this.deskTop + 0.03;
+    if (this.cfg.stand) { // debout : micro dans la main droite, main gauche le long du corps (gestes en parlant)
+      const M = this.cfg.mic, Rr = this.cfg.rest;
+      for (const a of this.arms) {
+        const g = st.energy * gestures, h = a.h.cur;
+        // (main droite : le poignet un peu à côté du manche, la paume et les doigts l'entourent)
+        const tx = a.s < 0 ? M[0] - 0.075 : Rr[0] + g * noise(wall * 1.25, sd + 31) * 0.05;
+        const ty = a.s < 0 ? M[1] + 0.03 : Rr[1] + g * Math.max(0, 0.35 + noise(wall * 0.95, sd + 41)) * 0.22;
+        const tz = a.s < 0 ? M[2] + 0.02 : Rr[2] + g * Math.max(0, noise(wall * 1.05, sd + 51)) * 0.1;
+        h.x = damp(h.x, tx, 7, dt); h.y = damp(h.y, ty, 7, dt); h.z = damp(h.z, tz, 7, dt);
+        this.solveArm(a);
+      }
+      return;
+    }
     for (const a of this.arms) {
       const s = a.s, g = st.energy * gestures, h = a.h.cur;
       const tx = s * 0.15 + g * (noise(wall * 1.25, sd + 30 + s) * 0.09 + s * 0.05);
@@ -199,14 +235,16 @@ export class Avatar {
     a.E.copy(S).addScaledVector(dir, Math.cos(a1) * a.l1).addScaledVector(a.pole, Math.sin(a1) * a.l1);
     this.aim(a.up, a.fo, a.t.subVectors(a.E, S).normalize());
     this.aim(a.fo, a.hand, a.t.subVectors(H, a.E).normalize());
-    // main à plat, doigts vers l'avant et légèrement vers l'intérieur
+    // main à plat, doigts vers l'avant et légèrement vers l'intérieur ; main qui tient le micro : doigts autour du manche
     const lift = Math.max(0, a.h.cur.y - this.deskTop - 0.03);
-    this.aim(a.hand, a.mid, this.dir(-a.s * 0.35, -0.1 + lift * 2.2, 1, a.t));
+    if (this.cfg.mic && a.s < 0) this.aim(a.hand, a.mid, this.dir(0.95, 0.1, 0.3, a.t));
+    else this.aim(a.hand, a.mid, this.dir(-a.s * 0.35, -0.1 + lift * 2.2, 1, a.t));
   }
 
   // Libère la mémoire de la carte graphique (maillages, textures, squelette) sans rien oublier côté page : tout est
   // renvoyé à la carte au prochain affichage. Sert quand le plateau cède la place au football.
   releaseGpu() {
+    if (this.mic) this.mic.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     if (!this.model) return;
     for (const o of this.meshes) { o.geometry.dispose(); if (o.skeleton) o.skeleton.dispose(); }
     for (const m of Object.values(this.mats)) m.map.dispose();

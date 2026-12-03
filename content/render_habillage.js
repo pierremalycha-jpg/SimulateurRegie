@@ -1,6 +1,8 @@
 // Monte GÉNÉRIQUE, GÉNÉRIQUE_FIN, PUB et REPORTAGE à partir des vidéos, musiques et voix générées avec Higgsfield
 // (dossier content/higgsfield/, voir higgsfield/SOURCES.md) et de l'habillage dessiné par habillage.html.
 // Les durées restent celles de la version 1.2 (12 s, 11 s, 16,71 s, 50,72 s) : la chronologie de l'émission ne change pas.
+// Depuis la 2.1 : les six clips de l'émission « Hors Champ » (HC_*), habillés par habillage_horschamp.html ; leurs
+// sources sont dans higgsfield/horschamp/ (plans vidéo posés à un instant donné, images fixes dessinées par la page).
 // Usage : node content/render_habillage.js <dossier_sortie> [CLIP ...]
 //         node content/render_habillage.js --still CLIP t fichier.png [CLIP t fichier.png ...]   (images de contrôle)
 const { chromium } = require('playwright');
@@ -8,6 +10,7 @@ const { spawn, spawnSync } = require('child_process');
 const fs = require('fs'), path = require('path');
 const HERE = __dirname, HF = path.join(HERE, 'higgsfield'), WORK = path.join(HERE, 'work');
 const LUFS = -19;   // même niveau que les autres clips et les voix de l'émission
+const HC = 'habillage_horschamp.html', HC_IMG = path.join(HF, 'horschamp'); // émission « Hors Champ »
 
 // video : morceaux [fichier, début, fin] mis bout à bout à partir de vstart (noir avant / après)
 // audio : { f, at (position dans le clip), from, to, vol, fin, fout, duck (baissé sous la voix) }
@@ -48,6 +51,62 @@ const CLIPS = {
       { f: '../work/REPORTAGE_ITW.wav', at: 18.32, vo: true },
       { f: '../work/REPORTAGE_R3.wav', at: 30.504, vo: true },
       { f: '../work/REPORTAGE_R4.wav', at: 43.17, vo: true },
+    ],
+  },
+
+  // ---------- émission « Hors Champ » (2.1) ----------
+  // place : plans vidéo [fichier, début, fin, instant dans le clip] posés sur du noir ; les images fixes sont dessinées
+  // par la page (habillage_horschamp.html). Voix préparées par gen_voices.py (scenario_horschamp.json, mode clips).
+  HC_GENERIQUE: {
+    dur: 12.0, page: HC, place: [['horschamp/v_gen_cote.mp4', 0, 6.04, 0]],
+    audio: [{ f: 'horschamp/music_theme.mp3', at: 0, from: 0, to: 12.0, fout: 0.6 }],
+  },
+  HC_GENERIQUE_FIN: {
+    dur: 12.0, page: HC, place: [],
+    audio: [{ f: 'horschamp/music_theme.mp3', at: 0, from: 18.0, to: 30.0, fin: 0.2, fout: 0.4 }],
+  },
+  HC_PUB_1: {
+    // carton PUBLICITÉ 0 → 2 s, spot « Amarre » 2 → 13,5 s, carton 13,5 → 15,5 s
+    dur: 15.5, page: HC, place: [['horschamp/v_pub1.mp4', 0, 6.04, 2.0]],
+    audio: [
+      { f: 'horschamp/music_theme.mp3', at: 0, from: 8.0, to: 10.0, fin: 0.05, fout: 0.4 },
+      { f: 'horschamp/music_pub1.mp3', at: 2.0, from: 1.56, to: 13.06, vol: 0.8, fin: 0.1, fout: 0.3, duck: true },
+      { f: '../work/HC_PUB_1_P1.wav', at: 2.6, vo: true },
+      { f: '../work/HC_PUB_1_P2.wav', at: 8.6, vo: true },
+      { f: 'horschamp/music_theme.mp3', at: 13.5, from: 8.0, to: 10.0, fin: 0.05, fout: 0.4 },
+    ],
+  },
+  HC_PUB_2: {
+    // carton PUBLICITÉ 0 → 2 s, spot « Vent d'Ouest » 2 → 13,5 s, carton 13,5 → 15,5 s
+    dur: 15.5, page: HC, place: [],
+    audio: [
+      { f: 'horschamp/music_theme.mp3', at: 0, from: 8.0, to: 10.0, fin: 0.05, fout: 0.4 },
+      { f: 'horschamp/music_pub2.mp3', at: 2.0, from: 0, to: 11.5, vol: 0.8, fout: 0.8, duck: true },
+      { f: '../work/HC_PUB_2_P1.wav', at: 2.7, vo: true },
+      { f: '../work/HC_PUB_2_P2.wav', at: 8.8, vo: true },
+      { f: 'horschamp/music_theme.mp3', at: 13.5, from: 8.0, to: 10.0, fin: 0.05, fout: 0.4 },
+    ],
+  },
+  HC_REPORTAGE_1: {
+    // « Les gardiens de la dune » : bénévoles (vidéo) / mains / plantation / interview (vidéo, puis insert) / ganivelles / dune
+    dur: 34.6, page: HC, place: [['horschamp/v_r1_plantation.mp4', 0, 6.04, 0], ['horschamp/v_r1_itw.mp4', 0, 6.04, 14.24]],
+    audio: [
+      { f: 'horschamp/music_rep1.mp3', at: 0, from: 0, to: 34.6, vol: 0.45, fin: 0.3, fout: 1.5, duck: true },
+      { f: '../work/HC_REPORTAGE_1_R1.wav', at: 0.7, vo: true },
+      { f: '../work/HC_REPORTAGE_1_R2.wav', at: 6.7, vo: true },
+      { f: '../work/HC_REPORTAGE_1_ITW.wav', at: 14.6, vo: true },
+      { f: '../work/HC_REPORTAGE_1_R3.wav', at: 23.75, vo: true },
+    ],
+  },
+  HC_REPORTAGE_2: {
+    // « Le charpentier des flots » : atelier (vidéo) / mains / coque / interview (vidéo, puis insert) / l'Hirondelle au port
+    dur: 30.6, page: HC, place: [['horschamp/v_r2_atelier.mp4', 0, 6.04, 0], ['horschamp/v_r2_itw.mp4', 0, 4.2, 14.4]],
+    audio: [
+      { f: 'horschamp/music_rep2.mp3', at: 0, from: 0, to: 30.6, vol: 0.45, fin: 0.3, fout: 1.5, duck: true },
+      { f: '../work/HC_REPORTAGE_2_R1.wav', at: 0.8, vo: true },
+      { f: '../work/HC_REPORTAGE_2_R2.wav', at: 6.3, vo: true },
+      { f: '../work/HC_REPORTAGE_2_ITW.wav', at: 14.8, vo: true },
+      { f: '../work/HC_REPORTAGE_2_R3.wav', at: 24.1, vo: true },
     ],
   },
 };
@@ -99,6 +158,16 @@ function mixAudio(name, C) {
 
 // ---------- image ----------
 function bgFilter(C) {
+  if (C.place) { // plans posés à un instant donné sur un fond noir
+    const v = [], g = [`color=c=black:s=1920x1080:r=25:d=${C.dur},format=yuv420p[b0]`];
+    C.place.forEach(([f, a, b, at], i) => {
+      v.push('-i', path.join(HF, f));
+      g.push(`[${i}:v]trim=${a}:${b},setpts=PTS-STARTPTS+${at}/TB,fps=25,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p[v${i}]`);
+      g.push(`[b${i}][v${i}]overlay=eof_action=pass:repeatlast=0[b${i + 1}]`);
+    });
+    g.push(`[b${C.place.length}]trim=0:${C.dur},setpts=PTS-STARTPTS[bg]`);
+    return { inputs: v, graph: g.join(';'), n: C.place.length };
+  }
   const v = [], segs = [];
   C.video.forEach(([f, a, b], i) => {
     v.push('-i', path.join(HF, f));
@@ -112,13 +181,26 @@ function bgFilter(C) {
 
 (async () => {
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
-  p.on('pageerror', (e) => console.log('ERREUR PAGE', e.message));
-  await p.goto('file://' + path.join(HERE, 'habillage.html'));
-  await p.evaluate(() => document.fonts.ready);
+  // une page par fichier d'habillage, ouverte à la demande
+  const pages = {};
+  const page = async (C) => {
+    const f = C.page || 'habillage.html';
+    if (pages[f]) return pages[f];
+    const p = pages[f] = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+    p.on('pageerror', (e) => console.log('ERREUR PAGE', e.message));
+    await p.goto('file://' + path.join(HERE, f));
+    await p.evaluate(() => document.fonts.ready);
+    if (f === HC) { // images fixes de Hors Champ, passées en adresses data: (une image file:// rendrait le canevas illisible)
+      const imgs = {};
+      for (const n of fs.readdirSync(HC_IMG)) if (n.endsWith('.jpg')) imgs[n.slice(0, -4)] = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(HC_IMG, n)).toString('base64');
+      console.log('images chargées :', await p.evaluate((m) => window.loadImages(m), imgs));
+    }
+    return p;
+  };
   if (process.argv[2] === '--still') {   // image de contrôle : fond vidéo + habillage à l'instant t
     for (let i = 3; i + 2 < process.argv.length; i += 3) {
       const [clip, t, out] = [process.argv[i], +process.argv[i + 1], process.argv[i + 2]];
+      const p = await page(CLIPS[clip]);
       const png = out + '.over.png';
       const url = await p.evaluate(([c, t]) => window.renderFrame(c, t), [clip, t]);
       fs.writeFileSync(png, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
@@ -131,7 +213,7 @@ function bgFilter(C) {
   const out = process.argv[2], clips = process.argv.length > 3 ? process.argv.slice(3) : Object.keys(CLIPS);
   fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(WORK, { recursive: true });
   for (const clip of clips) {
-    const C = CLIPS[clip], n = Math.round(C.dur * 25);
+    const C = CLIPS[clip], n = Math.round(C.dur * 25), p = await page(C);
     const wav = mixAudio(clip, C), B = bgFilter(C);
     const args = ['-hide_banner', '-y', '-v', 'error', ...B.inputs,
       '-f', 'image2pipe', '-framerate', '25', '-c:v', 'png', '-i', '-', '-i', wav,

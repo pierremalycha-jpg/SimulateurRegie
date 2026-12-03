@@ -11,6 +11,10 @@ Usage : python gen_voices.py scenario_etoiles.json ../build/medias [mode] [CLIP 
        plateau        : voix du plateau + chronologie
        timeline       : chronologie seule (garde les voix et durées déjà présentes dans scenario.json)
 Les durées des clips média sont lues dans work/clips.json si présent (sinon valeurs provisoires).
+
+Depuis la 2.1 (émission « Hors Champ ») : « voice_prefix » (fichiers HC_L001.mp3 … pour ne pas mélanger les émissions),
+« set », « cams » et « duplex » recopiés tels quels dans scenario.json, et « image » sur une réplique : une image pleine
+(sommaire) passe sur la caméra du duplex à partir de cette réplique, jusqu'à l'image suivante ou la fin de la rubrique.
 """
 import json, os, sys, wave, subprocess
 import numpy as np
@@ -179,20 +183,34 @@ def main():
             if lid in old:
                 d, env = old[lid]["dur"], old[lid]["env"]
             else:
-                y = synth(lid, voice, s["text"])
+                y = synth(sc.get("voice_prefix", "") + lid, voice, s["text"])
                 write_wav(os.path.join(out, sid, lid + ".wav"), y)
                 d, env = len(y) / SR, envelope(y)
             prev_line = items and items[-1]["type"] == "line"
             if prev_line:
                 t += s.get("gap", 0.45)
+            if s.get("image"):
+                # image du sommaire : à l'antenne un peu avant la phrase qui l'annonce (le temps de la voir arriver)
+                items.append({"type": "image", "file": s["image"], "start": round(max(cur["start"], t - 0.4), 3), "dur": 0, "sec": len(sections) - 1})
             items.append({"type": "line", "id": lid, "who": s["who"], "look": s.get("look", "other"), "text": s["text"],
                           "start": round(t, 3), "dur": round(d, 3), "env": env})
             t += d
             cur["dur"] = round(t - cur["start"], 3)
             print(lid, s["who"], round(d, 2))
     total = round(t + 1.0, 3)
+    # images du sommaire : chacune reste jusqu'à la suivante, la dernière jusqu'à la fin de sa rubrique
+    imgs = [i for i in items if i["type"] == "image"]
+    for k, im in enumerate(imgs):
+        se = sections[im.pop("sec")]
+        end = se["start"] + se["dur"] + 0.6
+        if k + 1 < len(imgs) and imgs[k + 1]["start"] < end:
+            end = imgs[k + 1]["start"]
+        im["dur"] = round(end - im["start"], 3)
     man = {"id": sid, "title": sc["title"], "show": sc["show"], "people": sc["people"], "duration": total,
            "sections": sections, "items": items}
+    for k in ("set", "cams", "duplex"):
+        if k in sc:
+            man[k] = sc[k]
     os.makedirs(os.path.join(out, sid), exist_ok=True)
     json.dump(man, open(os.path.join(out, sid, "scenario.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("durée totale", total, "s ;", n, "répliques")

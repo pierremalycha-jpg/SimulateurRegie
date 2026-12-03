@@ -30,7 +30,7 @@ const check = (name, cond, detail = '') => { n++; if (!cond) failed++; console.l
   await api('/api/show', { action: 'stop' }); await api('/api/show', { action: 'scenario', id: 'ETOILES' });
   await api('/api/scripte', { on: true, volume: 80, replays: true });
   await p.goto(base + '/'); await p.waitForTimeout(2500);
-  check('version 1.9 servie', (await state()).version === '1.9');
+  check('version 2.1 servie', (await state()).version === '2.1');
   check('personnages réalistes demandés par défaut (réglage automatique)', (await state()).render.people === 'real' && (await state()).render.people_auto === true);
   await p.waitForFunction(() => document.querySelector('#sPeople') && true); await p.waitForTimeout(1500);
   check('décompte à l\'arrêt : « Prêt »', (await text('#cdLabel')).startsWith('Prêt'), await text('#cdLabel'));
@@ -143,6 +143,31 @@ const check = (name, cond, detail = '') => { n++; if (!cond) failed++; console.l
   // remise à zéro du football (nouveau tirage) puis changement d'émission aussitôt : l'écran doit suivre
   await api('/api/show', { action: 'stop' }); await api('/api/show', { action: 'scenario', id: 'ETOILES' }); await p.waitForTimeout(2500);
   check('retour au plateau juste après une remise à zéro du football', (await text('#btnPlay')).includes('émission') && await p.locator('#monMedia').isVisible() && (await text('#tcTotal')).includes('04:35'), await text('#btnPlay') + ' ' + await text('#tcTotal'));
+
+  // ----- émission Hors Champ (2.1) : décor à part, plan des caméras à part, CAM 3 au lieu du duplex -----
+  const pcLayout = JSON.stringify((await state()).layout);
+  await api('/api/show', { action: 'scenario', id: 'HORSCHAMP' }); await p.waitForTimeout(3000);
+  let hs = await state();
+  check('Hors Champ : plan des caméras propre au décor', hs.layout.set === 'horschamp' && hs.layout.cameras.map((c) => c.role).join() === 'Large,Serré,Duplex', JSON.stringify(hs.layout.cameras.map((c) => c.role)));
+  const hc = await (await fetch(base + '/api/scenario?id=HORSCHAMP')).json(), clips = hc.items.filter((i) => i.type === 'media').map((i) => i.clip);
+  check('Hors Champ : 5 min au plus, génériques, 2 reportages, 2 pubs, 3 images de sommaire', hc.duration <= 300 && clips.join() === 'HC_GENERIQUE,HC_REPORTAGE_1,HC_PUB_1,HC_REPORTAGE_2,HC_PUB_2,HC_GENERIQUE_FIN' && hc.items.filter((i) => i.type === 'image').length === 3,
+    `${hc.duration} s · ${clips.join()}`);
+  await p.waitForFunction(() => document.querySelector('#tcTotal').textContent.includes('04:29'), null, { timeout: 15000 }).catch(() => {});
+  check('Hors Champ : durée affichée', (await text('#tcTotal')).includes('04:29'), await text('#tcTotal'));
+  await p.click('#camtabs button[data-cam="3"]'); await p.waitForTimeout(500);
+  const aims = await p.evaluate(() => [...document.querySelectorAll('[data-aim]')].map((b) => b.textContent + (b.disabled ? '-' : '+')).join());
+  check('Hors Champ : CAM 3 choisie -> plan du lieu du duplex, seule la correspondante peut être visée', (await text('#planTitle')).toLowerCase().includes('duplex') && aims === 'Julien-,Léa+,Duplex+', `${await text('#planTitle')} · ${aims}`);
+  await shot('7-hors-champ-duplex');
+  await p.click('[data-size="0.8"]'); await p.waitForTimeout(900);
+  hs = await state();
+  check('Hors Champ : un réglage de la CAM 3 est enregistré', hs.layout.set === 'horschamp' && Math.abs(hs.layout.cameras[2].focal - 15) > 1, String(hs.layout.cameras[2].focal));
+  await api('/api/show', { action: 'scenario', id: 'ETOILES' }); await p.waitForTimeout(2000);
+  check('Plein Cadre : son plan des caméras n\'a pas bougé', JSON.stringify((await state()).layout) === pcLayout);
+  await api('/api/show', { action: 'scenario', id: 'HORSCHAMP' }); await p.waitForTimeout(1500);
+  await api('/api/layout/reset'); await p.waitForTimeout(300);
+  check('Hors Champ : « Replacer les 3 caméras » revient au plan d\'origine du décor', (await state()).layout.cameras[2].focal === 15);
+  await p.click('#camtabs button[data-cam="2"]');
+  await api('/api/show', { action: 'scenario', id: 'ETOILES' }); await p.waitForTimeout(1500);
 
   // ----- journal : rapport zip -----
   await p.click('#btnLog'); await p.waitForTimeout(400);

@@ -20,5 +20,27 @@
    "head",
    "opacity"
   ]
+ },
+ "julien": {
+  "source": "Microsoft Rocketbox — Professions/Business_Male_02",
+  "triangles": 7448,
+  "sommets": 4643,
+  "os": 80,
+  "pieces": [
+   "body",
+   "head",
+   "opacity"
+  ]
+ },
+ "lea": {
+  "source": "Microsoft Rocketbox — Adults/Female_Adult_04",
+  "triangles": 9284,
+  "sommets": 6051,
+  "os": 80,
+  "pieces": [
+   "body",
+   "head",
+   "opacity"
+  ]
  }
 }

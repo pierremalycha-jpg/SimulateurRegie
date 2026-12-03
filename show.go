@@ -18,7 +18,7 @@ import (
 // ---------- scénario ----------
 
 type Item struct {
-	Type  string  `json:"type"` // line | media
+	Type  string  `json:"type"` // line | media | image (image pleine de la caméra duplex, pour le sommaire)
 	ID    string  `json:"id,omitempty"`
 	Who   string  `json:"who,omitempty"`
 	Look  string  `json:"look,omitempty"`
@@ -26,6 +26,7 @@ type Item struct {
 	Env   string  `json:"env,omitempty"`
 	Clip  string  `json:"clip,omitempty"`
 	Title string  `json:"title,omitempty"`
+	File  string  `json:"file,omitempty"` // image : nom du fichier (sans extension) dans le dossier du scénario
 	Start float64 `json:"start"`
 	Dur   float64 `json:"dur"`
 }
@@ -48,6 +49,9 @@ type Scenario struct {
 	Title    string          `json:"title"`
 	Show     string          `json:"show"`
 	People   json.RawMessage `json:"people"`
+	Set      string          `json:"set,omitempty"`    // décor : "" (Plein Cadre) | "horschamp"
+	Cams     json.RawMessage `json:"cams,omitempty"`   // noms et rôles des caméras propres à l'émission
+	Duplex   json.RawMessage `json:"duplex,omitempty"` // correspondant en duplex (Hors Champ)
 	Duration float64         `json:"duration"`
 	Sections []Section       `json:"sections"`
 	Items    []Item          `json:"items"`
@@ -324,6 +328,24 @@ func (s *Show) Scenario(id string) *Scenario {
 // ---------- commandes ----------
 
 func nowMs() int64 { return time.Now().UnixMilli() }
+
+// CurrentSet : décor de l'émission choisie ("pleincadre" ou "horschamp"). Le football garde le plan du plateau
+// Plein Cadre (il ne s'en sert pas).
+func (s *Show) CurrentSet() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur != nil && s.cur.Kind != "foot" {
+		return setName(s.cur.Set)
+	}
+	return "pleincadre"
+}
+
+func setName(set string) string {
+	if set == "horschamp" {
+		return set
+	}
+	return "pleincadre"
+}
 
 func (s *Show) isFoot() bool { return s.cur != nil && s.cur.Kind == "foot" }
 

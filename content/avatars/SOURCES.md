@@ -22,3 +22,19 @@ Ce que fait `build_avatars.js` (three.js dans Chromium, FBXLoader puis GLTFExpor
 
 `inspect.js <fichier.fbx>` affiche la structure d'un avatar (maillages, os, formes) : utile pour en ajouter un autre.
 La pose assise, le regard, les gestes et la bouche sont calculés par `websrc/avatar.js`.
+
+## Émission « Hors Champ » (version 2.1)
+
+| Personnage | Avatar Rocketbox | Fichiers repris |
+|---|---|---|
+| Julien Arnaud, présentateur (assis) | `Assets/Avatars/Professions/Business_Male_02` | `Export/Business_Male_02_facial.fbx` + ses textures (corps, tête, transparence) |
+| Léa Morvan, correspondante en duplex (debout, micro à la main) | `Assets/Avatars/Adults/Female_Adult_04` | `Export/Female_Adult_04_facial.fbx` + ses textures (corps, tête, transparence) |
+
+Même dépôt, même commit, même traitement que pour Claire et Marc ; 7 448 et 9 284 triangles une fois préparés
+(`julien.glb` 835 Ko, `lea.glb` 1 055 Ko). Pour ne refaire que ces deux-là :
+```
+node content/avatars/build_avatars.js <dossier du clone Rocketbox> julien,lea
+node content/avatars/build_avatars.js - julien,lea      (maillages seulement, sans le clone)
+```
+Léa est la seule à rester debout : `websrc/avatar.js` saute la pose assise (`stand: true` dans `AVATAR_CFG`), la main
+droite tient le micro (`mic`, doigts refermés) et la gauche reste le long du corps (`rest`). Ses jambes ne bougent pas.

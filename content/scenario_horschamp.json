@@ -1,0 +1,101 @@
+{
+  "id": "HORSCHAMP",
+  "title": "Hors Champ — « Gens de mer » (avec duplex)",
+  "show": "HORS CHAMP",
+  "set": "horschamp",
+  "voice_prefix": "HC_",
+  "people": {
+    "A": { "name": "Julien Arnaud", "role": "Présentateur", "voice": "tom" },
+    "C": { "name": "Léa Morvan", "role": "Correspondante en duplex — port de Kerlann", "voice": "siwis" }
+  },
+  "cams": [
+    { "id": 1, "name": "CAM 1", "role": "Large" },
+    { "id": 2, "name": "CAM 2", "role": "Serré" },
+    { "id": 3, "name": "CAM 3", "role": "Duplex" }
+  ],
+  "duplex": { "who": "C", "place": "Port de Kerlann", "background": "duplex_fond.jpg" },
+  "sequence": [
+    { "type": "wait", "dur": 5, "title": "Décompte antenne", "source": "—", "notes": "Silence plateau. Générique calé sur le média. La CAM 3 (duplex) est déjà à l'image : la correspondante attend." },
+
+    { "type": "media", "clip": "HC_GENERIQUE", "title": "Générique début", "notes": "TOP générique. Préparer la CAM 2 (Julien, plan serré)." },
+
+    { "type": "section", "title": "Ouverture", "source": "CAM 2 puis CAM 1", "notes": "Julien face caméra (CAM 2). Plan large (CAM 1) possible sur la deuxième phrase." },
+    { "type": "line", "who": "A", "look": "cam", "text": "Bonsoir, et bienvenue dans Hors Champ, le magazine qui va voir ce qui se passe juste à côté du cadre." },
+    { "type": "line", "who": "A", "look": "cam", "text": "Ce soir, cap sur le littoral breton, à la rencontre de celles et ceux qui vivent au rythme de la mer." },
+
+    { "type": "section", "title": "Sommaire", "source": "CAM 2 + CAM 3 en DVE", "notes": "La CAM 3 passe des images pleines, une par sujet, calées sur le texte : les incruster en DVE à côté de Julien (CAM 2). Retour plein cadre sur Julien à la fin." },
+    { "type": "line", "who": "A", "look": "cam", "image": "SOM1", "gap": 0.6, "text": "À Kerlann, des bénévoles replantent la dune, brin par brin, pour la protéger des tempêtes." },
+    { "type": "line", "who": "A", "look": "cam", "image": "SOM2", "gap": 0.6, "text": "Dans son atelier, un charpentier de marine redonne vie à un voilier centenaire." },
+    { "type": "line", "who": "A", "look": "cam", "image": "SOM3", "gap": 0.6, "text": "Et ce soir, la fête des vieux gréements commence. Nous y serons en direct." },
+
+    { "type": "section", "title": "Lancement reportage 1", "source": "CAM 2", "notes": "Julien face caméra (CAM 2). Reportage calé. TOP sur « Reportage. »" },
+    { "type": "line", "who": "A", "look": "cam", "gap": 0.8, "text": "Premier sujet. Sur la côte, la dune recule chaque hiver. À Kerlann, on a décidé de ne pas la laisser faire. Reportage." },
+
+    { "type": "media", "clip": "HC_REPORTAGE_1", "title": "Reportage « Les gardiens de la dune »", "notes": "Fin sur « …la dune a regagné du terrain. » Retour plateau sur Julien (CAM 2 ou CAM 1)." },
+
+    { "type": "section", "title": "Retour plateau — Duplex 1", "source": "CAM 2 puis CAM 3 / DVE", "notes": "Julien lance le duplex. Pendant le duplex : plein écran CAM 3, ou DVE côte à côte (CAM 2 + CAM 3) pendant les questions de Julien." },
+    { "type": "line", "who": "A", "look": "cam", "text": "Des gestes simples, et beaucoup de patience. Direction maintenant le port de Kerlann, où nous retrouvons Léa Morvan. Bonsoir Léa !" },
+    { "type": "line", "who": "C", "look": "cam", "gap": 0.5, "text": "Bonsoir Julien ! Oui, derrière moi, les premiers voiliers arrivent depuis le milieu de l'après-midi. Il y en aura plus de quatre-vingts ce week-end, venus de toute la Bretagne, mais aussi d'Irlande et des Pays-Bas." },
+    { "type": "line", "who": "A", "look": "cam", "text": "L'ambiance doit être incroyable. Il y a beaucoup de monde sur les quais ?" },
+    { "type": "line", "who": "C", "look": "cam", "gap": 0.5, "text": "Énormément. Les organisateurs attendent près de trente mille visiteurs. Et le moment fort, ce sera ce soir, vers vingt-deux heures : la grande parade des voiliers, toutes voiles dehors, à la sortie du port." },
+    { "type": "line", "who": "A", "look": "cam", "text": "On vous retrouve un peu plus tard, Léa. À tout à l'heure." },
+    { "type": "line", "who": "C", "look": "cam", "gap": 0.35, "text": "À tout à l'heure, Julien." },
+
+    { "type": "section", "title": "Lancement pub 1", "source": "CAM 2", "notes": "Retour plein cadre sur Julien (CAM 2). Pub calée. TOP sur « …on se retrouve tout de suite. »" },
+    { "type": "line", "who": "A", "look": "cam", "gap": 0.6, "text": "Une courte pause, et on se retrouve tout de suite." },
+
+    { "type": "media", "clip": "HC_PUB_1", "title": "Publicité 1 — « Amarre »", "notes": "Pendant la pub : préparer la CAM 2 pour le retour." },
+
+    { "type": "section", "title": "Retour pub — Lancement reportage 2", "source": "CAM 2", "notes": "Julien face caméra (CAM 2). Reportage calé. TOP sur « Reportage. »" },
+    { "type": "line", "who": "A", "look": "cam", "text": "De retour dans Hors Champ. Restons au bord de l'eau, avec un homme qui travaille le bois comme on le faisait il y a cent ans. Reportage." },
+
+    { "type": "media", "clip": "HC_REPORTAGE_2", "title": "Reportage « Le charpentier des flots »", "notes": "Fin sur « …l'Hirondelle va retrouver la mer. » Retour plateau sur Julien." },
+
+    { "type": "section", "title": "Retour plateau — Duplex 2", "source": "CAM 2 puis CAM 3 / DVE", "notes": "Julien relance le duplex : CAM 3 plein écran ou DVE. Retour sur Julien (CAM 2) pour le remerciement." },
+    { "type": "line", "who": "A", "look": "cam", "text": "Et ce voilier, l'Hirondelle, sera justement mis à l'eau ce soir. Léa, vous êtes toujours avec nous ?" },
+    { "type": "line", "who": "C", "look": "cam", "gap": 0.5, "text": "Toujours là, Julien ! Et l'Hirondelle est juste derrière moi. Yann Le Bihan et son équipe font les derniers réglages. Dans quelques minutes, elle rejoindra la parade, pour la première fois depuis quarante ans." },
+    { "type": "line", "who": "A", "look": "cam", "text": "Un très beau moment en perspective. Merci Léa, et bonne soirée sur le port." },
+    { "type": "line", "who": "C", "look": "cam", "gap": 0.35, "text": "Merci Julien, bonne soirée." },
+
+    { "type": "section", "title": "Lancement pub 2", "source": "CAM 2", "notes": "Julien face caméra (CAM 2). Pub calée. TOP sur « À tout de suite. »" },
+    { "type": "line", "who": "A", "look": "cam", "gap": 0.6, "text": "On marque une dernière pause. À tout de suite." },
+
+    { "type": "media", "clip": "HC_PUB_2", "title": "Publicité 2 — « Vent d'Ouest »", "notes": "Pendant la pub : préparer la CAM 2 pour la désannonce." },
+
+    { "type": "section", "title": "Désannonce", "source": "CAM 2 puis CAM 1", "notes": "Julien face caméra (CAM 2), plan large (CAM 1) pour finir. Générique de fin calé. TOP sur « Bonne soirée ! »" },
+    { "type": "line", "who": "A", "look": "cam", "text": "C'est la fin de ce numéro de Hors Champ. Merci de nous avoir suivis. La semaine prochaine, nous partirons à la montagne." },
+    { "type": "line", "who": "A", "look": "wide", "text": "D'ici là, gardez l'œil ouvert : il se passe toujours quelque chose, juste à côté du cadre. Bonne soirée !" },
+
+    { "type": "media", "clip": "HC_GENERIQUE_FIN", "title": "Générique de fin", "notes": "Fin d'émission." }
+  ],
+  "clips": {
+    "HC_REPORTAGE_1": {
+      "voices": [
+        { "id": "R1", "voice": "pierre", "text": "Sur la plage de Kerlann, la mer a grignoté plus de dix mètres de dune en trois hivers." },
+        { "id": "R2", "voice": "pierre", "text": "Alors chaque samedi, une trentaine de bénévoles viennent planter de l'oyat, une herbe dont les racines retiennent le sable." },
+        { "id": "ITW", "voice": "nadia", "text": "Une touffe d'oyat, ça n'a l'air de rien. Mais ses racines descendent à plus d'un mètre. Mille touffes, c'est une dune qui tient debout." },
+        { "id": "R3", "voice": "pierre", "text": "Des ganivelles, ces petites barrières de bois, complètent le dispositif. Et les premiers résultats sont là : en un an, la dune a regagné du terrain." }
+      ]
+    },
+    "HC_REPORTAGE_2": {
+      "voices": [
+        { "id": "R1", "voice": "pierre", "text": "Sur le port de Kerlann, Yann Le Bihan est l'un des derniers charpentiers de marine de la région." },
+        { "id": "R2", "voice": "pierre", "text": "Depuis deux ans, il restaure l'Hirondelle, un bateau de pêche construit en mille neuf cent vingt-quatre. Chaque pièce de chêne est taillée à la main." },
+        { "id": "ITW", "voice": "tom", "text": "On ne remplace que ce qui est pourri. Le reste, on le garde. Ce bateau a déjà cent ans d'histoire. Moi, je veux juste lui en offrir cent de plus." },
+        { "id": "R3", "voice": "pierre", "text": "Ce soir, après deux ans de travail, l'Hirondelle va retrouver la mer." }
+      ]
+    },
+    "HC_PUB_1": {
+      "voices": [
+        { "id": "P1", "voice": "pierre", "text": "Le vent se lève ? La pluie arrive ?" },
+        { "id": "P2", "voice": "pierre", "text": "Amarre. Le ciré qui ne craint rien, sauf le soleil." }
+      ]
+    },
+    "HC_PUB_2": {
+      "voices": [
+        { "id": "P1", "voice": "jessica", "text": "Du beurre salé, de la farine, et un peu de patience." },
+        { "id": "P2", "voice": "jessica", "text": "Vent d'Ouest. La galette qui sent bon la maison." }
+      ]
+    }
+  }
+}

@@ -10,9 +10,10 @@
 const DEFAULT_DUR = 2.4;
 const DIGIT = { n5: 1, n4: 1, n3: 1, n2: 1, n1: 1, top: 1 };
 
-// mediaKind : famille d'annonces d'un clip, d'après son nom (les 4 clips fournis, ou « média » pour un autre).
+// mediaKind : famille d'annonces d'un clip, d'après son nom (les clips fournis, ou « média » pour un autre). Un
+// préfixe d'émission est ignoré (HC_REPORTAGE_1 : reportage de Hors Champ).
 export function mediaKind(clip) {
-  const c = String(clip || '').toUpperCase();
+  const c = String(clip || '').toUpperCase().replace(/^[A-Z0-9]{1,4}_(?=GENERIQUE|REPORTAGE|PUB)/, '');
   if (c.startsWith('GENERIQUE')) return 'gen';
   if (c.startsWith('REPORTAGE')) return 'rep';
   if (c.startsWith('PUB')) return 'pub';

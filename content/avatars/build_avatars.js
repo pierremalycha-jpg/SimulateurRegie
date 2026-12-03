@@ -1,6 +1,7 @@
 // Fabrique les personnages réalistes du plateau à partir de la bibliothèque Microsoft Rocketbox (licence MIT).
 //
-//   node content/avatars/build_avatars.js [dossier d'un clone de github.com/microsoft/Microsoft-Rocketbox]
+//   node content/avatars/build_avatars.js [dossier d'un clone de github.com/microsoft/Microsoft-Rocketbox] [nom,nom…]
+//   (le second argument limite le travail à ces personnages, par exemple « julien,lea » ; les autres restent tels quels)
 //
 // Entrée : content/avatars/src/<avatar>_facial.fbx (copiés du dépôt Rocketbox, voir SOURCES.md) ; si un clone
 //          du dépôt est indiqué, les textures (TGA 2048x2048, 12 Mo chacune, non gardées ici) sont refaites aussi.
@@ -14,6 +15,9 @@ const TEX = 1024; // côté des textures livrées (les originales font 2048) : 4
 const AVATARS = [
   { name: 'claire', rb: 'Professions/Business_Female_02', fbx: 'Business_Female_02_facial.fbx', tex: 'f015', drop: ['glasses'] },
   { name: 'marc', rb: 'Adults/Male_Adult_05', fbx: 'Male_Adult_05_facial.fbx', tex: 'm009', drop: [] },
+  // émission « Hors Champ » (2.1) : le présentateur, et la correspondante en duplex
+  { name: 'julien', rb: 'Professions/Business_Male_02', fbx: 'Business_Male_02_facial.fbx', tex: 'm008', drop: [] },
+  { name: 'lea', rb: 'Adults/Female_Adult_04', fbx: 'Female_Adult_04_facial.fbx', tex: 'f004', drop: [] },
 ];
 const ff = (args) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' });
 
@@ -41,8 +45,9 @@ function hairTexture(src, dst) {
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const rocketbox = process.argv[2];
-  if (rocketbox) for (const a of AVATARS) {
+  const rocketbox = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : null;
+  const only = process.argv[3] ? process.argv[3].split(',') : null, todo = AVATARS.filter((a) => !only || only.includes(a.name));
+  if (rocketbox) for (const a of todo) {
     const t = (n) => path.join(rocketbox, 'Assets', 'Avatars', a.rb, 'Textures', `${a.tex}_${n}.tga`);
     ff(['-i', t('body_color'), '-vf', `scale=${TEX}:${TEX}:flags=lanczos`, '-q:v', '3', path.join(OUT, a.name + '_body.jpg')]);
     ff(['-i', t('head_color'), '-vf', `scale=${TEX}:${TEX}:flags=lanczos`, '-q:v', '3', path.join(OUT, a.name + '_head.jpg')]);
@@ -58,14 +63,14 @@ function hairTexture(src, dst) {
   await new Promise((res) => srv.listen(0, '127.0.0.1', res));
   const b = await chromium.launch(), p = await b.newPage(); p.on('pageerror', (e) => { console.error('ERREUR', e.message); process.exitCode = 1; });
   await p.goto(`http://127.0.0.1:${srv.address().port}/`);
-  const manifest = {};
-  for (const a of AVATARS) {
+  const mpath = path.join(OUT, 'avatars.json'), manifest = fs.existsSync(mpath) ? JSON.parse(fs.readFileSync(mpath, 'utf8')) : {};
+  for (const a of todo) {
     const r = await p.evaluate(([u, d]) => window.convert(u, d), ['/src/' + a.fbx, a.drop]);
     fs.writeFileSync(path.join(OUT, a.name + '.glb'), Buffer.from(r.b64, 'base64'));
     manifest[a.name] = { source: 'Microsoft Rocketbox — ' + a.rb, triangles: r.info.tris, sommets: r.info.verts, os: r.info.bones, pieces: r.info.kinds };
     console.log(a.name, JSON.stringify(r.info));
   }
-  fs.writeFileSync(path.join(OUT, 'avatars.json'), JSON.stringify(manifest, null, 1));
+  fs.writeFileSync(mpath, JSON.stringify(manifest, null, 1));
   await b.close(); srv.close();
   let total = 0; for (const f of fs.readdirSync(OUT)) { const s = fs.statSync(path.join(OUT, f)).size; total += s; console.log(String(Math.round(s / 1024)).padStart(6) + ' Ko  ' + f); }
   console.log(String(Math.round(total / 1024)).padStart(6) + ' Ko  au total');

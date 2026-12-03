@@ -1,5 +1,23 @@
-RÉGIESIM 2.0 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 2.1 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
+
+NOUVEAU EN 2.1 : une DEUXIÈME ÉMISSION DE PLATEAU, « HORS CHAMP — Gens de mer »,
+à choisir dans le menu « Émission ». Même esprit que Plein Cadre (un magazine,
+un plateau, des reportages), mais une autre identité (marine et orange, mur de
+lattes de bois, logo « HORS » qui déborde du cadre « CHAMP ») et d'autres sujets
+(le littoral breton). Elle dure 4 min 29 s, AVEC UN DUPLEX :
+    Sortie 1  CAM 1  Plan large du plateau
+    Sortie 2  CAM 2  Plan serré sur le présentateur, Julien Arnaud
+    Sortie 3  CAM 3  DUPLEX : la correspondante, Léa Morvan, sur le port,
+                     à l'image du début à la fin
+    Sortie 4  MÉDIA  Générique, 2 reportages, 2 publicités, générique de fin
+Pendant le SOMMAIRE, la CAM 3 passe trois images pleines, une par sujet, au
+rythme de ce que dit le présentateur : les élèves les incrustent en DVE au
+mélangeur à côté du présentateur. Voir le point 5 (« L'ÉMISSION HORS CHAMP »).
+Mise à jour depuis la 1.6 à la 2.0 : remplacer RegieSim.exe et ce fichier,
+copier le dossier « medias\HORSCHAMP » et les 6 fichiers « HC_… .mp4 » dans
+« medias\CLIPS » ; depuis la 1.9 ou avant, remplacer aussi
+« medias\CLIPS\REPORTAGE.mp4 ». Tout est dans le zip « mise-a-jour ».
 
 NOUVEAU EN 2.0 : le REPORTAGE « Les veilleurs de la nuit » est refait en vraies
 images (vidéos générées avec Higgsfield, comme le générique et la pub) ; la
@@ -45,8 +63,9 @@ Blackmagic DeckLink Duo 2, en 1080i50 :
 Les élèves réalisent l'émission au mélangeur, conducteur en main, sans installer
 ni caméras ni lumière.
 
-Deuxième scénario (menu « Émission » en haut de l'écran) : un MATCH DE FOOTBALL.
-Les 4 sorties deviennent alors 4 caméras (voir le point 6).
+Autres scénarios (menu « Émission » en haut de l'écran) : l'émission « Hors Champ »,
+avec un duplex sur la CAM 3 (voir le point 5), et un MATCH DE FOOTBALL : les 4
+sorties deviennent alors 4 caméras (voir le point 6).
 
 
 1. CE QU'IL Y A DANS LE DOSSIER
@@ -130,6 +149,41 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     - Les caméras sont visibles à l'image : si la CAM 2 est dans le champ de la
       CAM 1, on la verra dans le plan large, comme sur un vrai plateau.
     - Le placement est mémorisé d'une séance à l'autre.
+
+  L'ÉMISSION HORS CHAMP (nouveau en 2.1)
+    - Menu « Émission » -> « Hors Champ — « Gens de mer » (avec duplex) ».
+    - Déroulé (4 min 29 s) : décompte, générique, ouverture, SOMMAIRE, reportage 1
+      « Les gardiens de la dune », DUPLEX 1 (le port de Kerlann, fête des vieux
+      gréements), pub « Amarre », reportage 2 « Le charpentier des flots »,
+      DUPLEX 2, pub « Vent d'Ouest », désannonce, générique de fin. Le conducteur
+      (bouton « Imprimer ») donne pour chaque séquence la source et le top.
+    - LA CAM 3 EST LE DUPLEX, à l'image du début à la fin. Hors des échanges, la
+      correspondante attend sur le quai (elle regarde le port, jette parfois un
+      œil à la caméra) ; pendant les duplex, elle regarde la caméra, écoute les
+      questions et répond. On peut la passer plein écran, ou en DVE côte à côte
+      avec le présentateur.
+    - LE SOMMAIRE : pendant les trois phrases du sommaire, la CAM 3 montre une
+      image pleine par sujet (la dune, l'atelier du charpentier, la fête du port),
+      qui change un peu avant chaque phrase. RégieSim ne fait AUCUNE incrustation :
+      c'est aux élèves de construire le DVE au mélangeur (par exemple Julien en
+      CAM 2 à gauche, la CAM 3 en vignette à droite). Après la dernière image, la
+      CAM 3 revient d'elle-même sur la correspondante.
+    - Le présentateur est seul à la table : la CAM 2 le cadre en plan poitrine.
+      Il regarde la CAM 2 quand il parle, et l'écran de retour (à côté de la
+      caméra) ou ses notes pendant que la correspondante répond.
+    - Le plan des caméras est PROPRE À CHAQUE ÉMISSION : ce que l'on règle pour
+      Hors Champ ne change rien à Plein Cadre, et inversement. Quand on choisit la
+      CAM 3, le plan montre le lieu du duplex (le quai) au lieu du plateau : on y
+      place la caméra par rapport à la correspondante. Le fond (une photo du port)
+      est à 10 m derrière elle. « Replacer les 3 caméras » ne touche que
+      l'émission choisie.
+    - Les reportages sont montés à partir d'images et de courts plans vidéo
+      générés (Higgsfield), avec voix off, musique et titres. Les interviews ne
+      sont pas synchronisées aux lèvres : on voit la personne, nommée par un
+      titre, pendant qu'elle parle. Lieux, personnes, bateaux et marques sont
+      fictifs.
+    - La scripte, les réglages, la note de fluidité et l'agent « Ressources »
+      fonctionnent comme pour Plein Cadre.
 
   LE DÉCOR (nouveau en 1.9)
     - Ce qui change à l'image : le sol et le praticable rond sont cirés et
@@ -285,7 +339,10 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
   VOS PROPRES MÉDIAS
     - Pour remplacer le générique, le reportage ou la pub, déposer vos fichiers
       MP4 ou MOV dans « medias\CLIPS » en gardant les mêmes noms :
-      GENERIQUE, REPORTAGE, PUB, GENERIQUE_FIN. Le conducteur se recale tout seul
+      GENERIQUE, REPORTAGE, PUB, GENERIQUE_FIN (pour Hors Champ : HC_GENERIQUE,
+      HC_REPORTAGE_1, HC_REPORTAGE_2, HC_PUB_1, HC_PUB_2, HC_GENERIQUE_FIN). Les
+      images du sommaire de Hors Champ sont « medias\HORSCHAMP\SOM1.jpg », SOM2,
+      SOM3 (1920 x 1080), le fond du duplex « duplex_fond.jpg ». Le conducteur se recale tout seul
       sur la durée de vos fichiers. Tout autre fichier déposé dans ce dossier
       apparaît dans le lecteur média. Relancer RégieSim après avoir changé des fichiers.
 
@@ -471,6 +528,11 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
           test coupé : le défaut vient du calcul des images, pas de la carte.
       Dans les deux cas, une photo du Journal et ce relevé suffisent pour corriger.
 
+  Hors Champ : la CAM 3 reste sur la correspondante pendant le sommaire, ou le
+  fond du duplex est un simple dégradé
+    - Le dossier « medias\HORSCHAMP » est incomplet : il doit contenir SOM1.jpg,
+      SOM2.jpg, SOM3.jpg et duplex_fond.jpg (le recopier depuis le zip).
+
   Image saccadée au mélangeur
     - Regarder la note de fluidité en haut de l'écran, après une minute de
       fonctionnement, et le texte du cadre « Fluidité des sorties ».
@@ -600,21 +662,24 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
     pour le temps réel : ils sont crédibles en plan poitrine et en plan large,
     moins en très gros plan. L'objectif reste de travailler le rythme, les
     valeurs de plan, les raccords et les tops.
-  - Une émission est fournie (« Plein Cadre — La tête dans les étoiles »), plus
-    le match de football. D'autres scénarios de plateau peuvent être ajoutés dans
-    le dossier « medias ».
+  - Deux émissions de plateau sont fournies (« Plein Cadre — La tête dans les
+    étoiles » et « Hors Champ — Gens de mer », avec duplex), plus le match de
+    football. D'autres scénarios de plateau peuvent être ajoutés dans le dossier
+    « medias ».
 
 
 10. CRÉDITS
 ----------
   Voix de synthèse : ElevenLabs (modèle Eleven v4), générées avec Higgsfield (émission,
   commentaires du football et scripte).
-  Génériques et pub : images, musiques et voix générées avec Higgsfield. Émission,
+  Génériques, reportages et pubs : images, vidéos, musiques et voix générées avec
+  Higgsfield. Émissions,
   personnages, musiques et clips entièrement fictifs, créés pour le simulateur.
   Clubs, joueurs, publicités et sons du stade fictifs, fabriqués par le
   simulateur. Sortie vidéo : CasparCG Server (GPL v3, casparcg.com),
   à copier depuis votre installation. Rendu 3D : three.js (licence MIT).
   Personnages réalistes du plateau : Microsoft Rocketbox Avatar Library
   (© 2020 Microsoft, licence MIT, github.com/microsoft/Microsoft-Rocketbox),
-  avatars « Business_Female_02 » et « Male_Adult_05 », allégés pour le
+  avatars « Business_Female_02 » et « Male_Adult_05 » (Plein Cadre),
+  « Business_Male_02 » et « Female_Adult_04 » (Hors Champ), allégés pour le
   simulateur. Le texte de la licence est dans LICENCE-Rocketbox.txt.

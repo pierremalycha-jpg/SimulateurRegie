@@ -19,6 +19,7 @@ ok('chaque annonce citée existe dans web/annonces', () => {
 
 ok('famille du média d\'après le nom du clip', () => {
   assert.deepEqual(['GENERIQUE', 'generique_fin', 'REPORTAGE', 'PUB', 'MonClip', ''].map(mediaKind), ['gen', 'gen', 'rep', 'pub', 'med', 'med']);
+  assert.deepEqual(['HC_GENERIQUE', 'HC_GENERIQUE_FIN', 'HC_REPORTAGE_1', 'HC_PUB_2', 'HC_AUTRE', 'PUBLICITE_X_PUB'].map(mediaKind), ['gen', 'gen', 'rep', 'pub', 'med', 'pub']);
 });
 
 const cues = plateauCues(sc, durs);

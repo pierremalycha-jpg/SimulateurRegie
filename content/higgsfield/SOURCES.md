@@ -143,3 +143,85 @@ Whisper et ne sert nulle part ailleurs dans l'émission (la scripte ne doit pas 
 Contrôle par Whisper « medium » : six phrases ont été reprises (« Fin » compris « Fond » sur trois prises ; « Coup
 d'envoi » compris « Cue d'envoi », devenu « Le coup d'envoi … » ; « Fin du ralenti » devenu « Le ralenti se termine. »).
 Écart restant : « Ralenti prêt » est transcrit « Ralentis près » (homophones).
+
+## Émission « Hors Champ » (version 2.1) — tout via Higgsfield, le 3 décembre 2026
+
+Fichiers dans `horschamp/` (images, plans vidéo, musiques) et `voix/HC_*.mp3` (voix). Les six clips `HC_*.mp4`
+(1920x1080, 25 i/s, h264 + AAC 48 kHz, -19 LUFS) sont montés par `content/render_habillage.js` avec la page
+`content/habillage_horschamp.html` (identité bleu marine / orange, titre qui « sort du cadre »). Lieux, personnes,
+bateau et marques (« Amarre », « Vent d'Ouest », le port de Kerlann) sont **inventés**.
+
+### Images — GPT Image 2.6 (2K, 16:9)
+
+| Fichier | Travail Higgsfield | Qualité | Sert à |
+|---|---|---|---|
+| `gen_cote.jpg` | `ecf3ee8f-b401-4cdc-b821-dea68445f9e9` | low | générique (puis animé, voir plus bas) |
+| `r1_plantation.jpg` | `49bea1a0-1696-4b84-8fb6-0b7bd11531e2` | low | reportage 1 + image `SOM1` du sommaire |
+| `r1_mains.jpg` | `4c20d30b-a9c6-4dec-9d4a-866f6cb1695c` | medium | reportage 1 (plan fixe animé par la page) |
+| `r1_ganivelles.jpg` | `60929178-854b-4e55-abd7-629b0f209281` | medium | reportage 1 (plan fixe animé par la page) |
+| `r1_itw.jpg` | `7b33c0a1-1511-4f19-96e5-dde3418a5f47` | low | reportage 1, interview |
+| `r2_atelier.jpg` | `cee214df-d45c-4f33-8c7e-b541860aea42` | low | reportage 2 + image `SOM2` du sommaire |
+| `r2_mains.jpg` | `396665af-415d-4f55-9aff-f913e6b442f4` | medium | reportage 2 (plan fixe animé par la page) |
+| `r2_itw.jpg` | `f6349322-4ee9-4fe5-a6ec-ccb0701df47c` | low | reportage 2, interview |
+| `r2_quai.jpg` | `53625169-4e60-4e19-b661-8f13d98a06cb` | medium | reportage 2 (plan fixe animé par la page) |
+| `som3_fete.jpg` | `56840bee-025c-4765-900d-2660095d9869` | medium | image `SOM3` du sommaire |
+| `duplex_fond.jpg` | `798b1ac1-7c37-4088-8e30-f5c2f33bc380` | medium | fond du duplex (port, derrière Léa, CAM 3) |
+| `pub1.jpg` | `bf862745-3809-4767-90d0-2778274bfdb1` | low | publicité « Amarre » |
+| `pub2.jpg` | `0edf4744-dbc2-49a0-b9a8-594e2da93490` | medium | publicité « Vent d'Ouest » |
+| `fin_phare.jpg` | `00270408-13a0-4259-aca1-b5d5a568d5f8` | medium | générique de fin |
+
+`build/medias/HORSCHAMP/SOM1.jpg`, `SOM2.jpg`, `SOM3.jpg` (1920x1080) sont tirées de `r1_plantation`, `r2_atelier`
+et `som3_fete` ; `duplex_fond.jpg` y est copiée telle quelle (2688x1520).
+
+### Plans vidéo — Grok Imagine Video 1.5 Lite (720p, 6 s, à partir des images ci-dessus)
+
+| Fichier | Travail Higgsfield |
+|---|---|
+| `v_gen_cote.mp4` | `5beb8acf-c8ae-4ff3-aefc-4026fa334375` |
+| `v_r1_plantation.mp4` | `57fb9f43-e954-44f6-90fa-e0d694cccbe2` |
+| `v_r1_itw.mp4` | `3095c8c7-a655-48e1-b1a5-994793481a0c` |
+| `v_r2_atelier.mp4` | `58bb902d-91f7-47de-8d8f-b72f7dc092d3` |
+| `v_r2_itw.mp4` | `93fe3e28-2a34-454f-afcf-26dcd9aee671` |
+| `v_pub1.mp4` | `d76149b5-1d08-4ea0-9fc3-3101ea1053e2` |
+
+Les autres plans des reportages sont les images fixes, avec un lent mouvement de cadre (« Ken Burns ») dessiné par
+la page. Les interviews **ne sont pas synchronisées aux lèvres** (plans de personnes qui écoutent / parlent peu,
+la voix est posée par-dessus) : c'est volontaire, pour le coût (la synchronisation du reportage de la 2.0 a coûté 40 crédits).
+
+### Musiques — ElevenLabs Music v2.5 (instrumentales)
+
+| Fichier | Travail Higgsfield | Sert à |
+|---|---|---|
+| `music_theme.mp3` | `5d936c21-6720-4bef-9526-264b78919374` | générique de début (0-12 s) et de fin (18-30 s) |
+| `music_rep1.mp3` | `73a8311c-8cbe-4d37-aa1d-afd90cea980e` | reportage 1, sous la voix |
+| `music_rep2.mp3` | `e683ea3b-446e-4e5e-95d7-95f9aaa3f14a` | reportage 2, sous la voix |
+| `music_pub1.mp3` | `c5a13316-6d36-4ec4-9c5e-71bb2645a4ac` | publicité 1 |
+| `music_pub2.mp3` | `cd10d3a5-506e-4de7-809b-0b8ca3347b3c` | publicité 2 |
+
+### Voix — Eleven v4 (préréglages Higgsfield)
+
+| Rôle | Voix | Fichiers |
+|---|---|---|
+| Julien Arnaud, présentateur | « Harrison » `573e5163-59b3-4926-aab1-951ef2985f81` | 16 répliques du plateau (`HC_L…`) |
+| Léa Morvan, correspondante en duplex | « Chloe » `e9cfbbf0-4476-46be-b396-596eb774b165` | 5 répliques (`HC_L…`) |
+| Reportage 1, commentaire | « Imogen » `3811e986-0891-47cf-a1f5-78a1d62a547a` | `HC_REPORTAGE_1_R1` … `R3` |
+| Reportage 1, bénévole interviewée | « Luna » `375a3398-e3b4-4f91-845d-42181e352899` | `HC_REPORTAGE_1_ITW` |
+| Reportage 2, commentaire | « Orion » `ed69c516-92d2-4b30-a967-617737a342e5` | `HC_REPORTAGE_2_R1` … `R3` |
+| Reportage 2, charpentier interviewé | « Gideon » `1ad38ba4-9cc4-4f2f-9fde-b0fefdf67ae5` | `HC_REPORTAGE_2_ITW` |
+| Publicité « Amarre » | « Caspian » `ef70cc83-3015-4bad-9359-0ea968c43ec0` | `HC_PUB_1_P1`, `P2` |
+| Publicité « Vent d'Ouest » | « Vesper » `c3204739-4084-41a3-9dc5-c805b307ec18` | `HC_PUB_2_P1`, `P2` |
+
+Les textes sont dans `content/scenario_horschamp.json`. Aucune de ces voix ne sert dans « Plein Cadre », le football
+ou la scripte.
+
+Coût total (relevé des transactions) : ≈ 100 crédits — images 21,5 ; plans vidéo 36 ; musiques 19,8 ; voix 23,2
+(essais de voix compris). Reste sur le compte après coup : 13,51 crédits.
+
+Pour refaire :
+```
+cd content
+python gen_voices.py scenario_horschamp.json ../build/medias plateau
+python gen_voices.py scenario_horschamp.json ../build/medias clips HC_REPORTAGE_1 HC_REPORTAGE_2 HC_PUB_1 HC_PUB_2
+cd .. && node content/render_habillage.js build/medias/CLIPS HC_GENERIQUE HC_GENERIQUE_FIN HC_PUB_1 HC_PUB_2 HC_REPORTAGE_1 HC_REPORTAGE_2
+```
+(`plateau` refait aussi `build/medias/HORSCHAMP/scenario.json`, chronologie et images du sommaire comprises.)

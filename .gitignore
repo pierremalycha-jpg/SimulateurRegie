@@ -15,3 +15,7 @@ build/casparcg/
 dist/
 content/work/render.log
 __pycache__/
+# fichiers créés en lançant le simulateur depuis build/
+build/config.json
+build/logs/
+build/plateau*.json

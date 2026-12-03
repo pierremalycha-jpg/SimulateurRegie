@@ -4,7 +4,8 @@
 // Le rendu se fait ici SANS carte graphique (le pire cas, bien plus lent qu'un vrai PC) : les durées servent à
 // comparer les personnages réalistes aux personnages simplifiés dans la même passe, pas à prédire la régie.
 // Contrôles (chacun affiche OK ou À REVOIR ; le programme sort en erreur s'il y a un « À REVOIR ») :
-//   1. poids des fichiers embarqués (web/avatars) ;
+//   1. poids des personnages réalistes : ceux qu'une page charge pour une émission (2 avatars), et le total embarqué
+//      dans l'exécutable (web/avatars, 4 avatars depuis la 2.1) ;
 //   2. géométrie : pas plus de triangles ni de commandes de dessin que les personnages simplifiés ;
 //   3. part du processeur dans la page (identique sur un vrai PC) ;
 //   4. image exacte : après 30 s d'émission en redessin partiel, aucun pixel ne diffère d'un redessin complet ;
@@ -13,13 +14,20 @@
 //   6. durée du précalcul du décor (reflets du sol, halos lumineux) : version soignée et version rapide.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 const base = process.argv[2] || 'http://127.0.0.1:8090', ROOT = path.join(__dirname, '..');
-const LIMITS = { avatarsKo: 5000, cpuMs: 0.6, softRatio: 2.0, budgetMs: 40, bakeMs: 2500, draftMs: 320 };
+const LIMITS = { avatarsKo: 5000, embedKo: 8000, cpuMs: 0.6, softRatio: 2.0, budgetMs: 40, bakeMs: 2500, draftMs: 320 };
 let bad = 0; const verdict = (ok, text) => { if (!ok) bad++; console.log(`${ok ? 'OK       ' : 'À REVOIR '} ${text}`); };
 
 (async () => {
-  const dir = path.join(ROOT, 'web', 'avatars'); let ko = 0;
-  for (const f of fs.readdirSync(dir)) ko += fs.statSync(path.join(dir, f)).size / 1024;
-  verdict(ko <= LIMITS.avatarsKo, `poids des personnages réalistes embarqués : ${Math.round(ko)} Ko (limite ${LIMITS.avatarsKo} Ko)`);
+  const dir = path.join(ROOT, 'web', 'avatars'), files = fs.readdirSync(dir), size = (f) => fs.statSync(path.join(dir, f)).size / 1024;
+  const CAST = { 'Plein Cadre': ['claire', 'marc'], 'Hors Champ': ['julien', 'lea'] };
+  for (const [show, names] of Object.entries(CAST)) {
+    const ko = files.filter((f) => names.some((n) => f.startsWith(n + '.') || f.startsWith(n + '_'))).reduce((a, f) => a + size(f), 0);
+    verdict(ko <= LIMITS.avatarsKo, `poids des personnages réalistes chargés pour ${show} : ${Math.round(ko)} Ko (limite ${LIMITS.avatarsKo} Ko)`);
+  }
+  const all = files.reduce((a, f) => a + size(f), 0);
+  verdict(all <= LIMITS.embedKo, `poids de tous les personnages réalistes embarqués : ${Math.round(all)} Ko (limite ${LIMITS.embedKo} Ko)`);
+  const cur = await (await fetch(base + '/api/state')).json();
+  console.log(`         (émission à l'essai : ${cur.show.scenario}, décor ${cur.layout.set})`);
 
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];

@@ -15,7 +15,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MeshGouraudMaterial } from 'three/examples/jsm/materials/MeshGouraudMaterial.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { Avatar } from './avatar.js';
+import { Avatar, AVATAR_CFG } from './avatar.js';
 
 export const SENSOR_H = 5.39; // capteur 2/3" (mm) : hauteur utile en 16/9
 export const SENSOR_W = 9.59;
@@ -41,6 +41,29 @@ export const DEFAULT_LAYOUT = {
   ],
 };
 
+// Décors (2.1). « pleincadre » : deux invités assis face à face. « horschamp » : un seul présentateur, au centre
+// de la table, et une correspondante en duplex, debout sur un quai. Ce lieu est loin du plateau (DUPLEX_AT,
+// hors de portée des caméras du plateau) et n'est vu que par la CAM 3 ; dans le plan des caméras, la position de
+// la CAM 3 est comptée depuis la correspondante (même repère que le plateau), voir Studio.place.
+export const DUPLEX_AT = { x: 0, z: 80 };
+export const SETS = {
+  pleincadre: { people: STAGE.people, deskW: STAGE.desk.w, duplexCam: 0, camOf: { A: 2, B: 3 } },
+  horschamp: {
+    people: { A: { x: 0, z: -0.05, yaw: 0 }, C: { x: DUPLEX_AT.x, z: DUPLEX_AT.z, yaw: 0, stand: true } },
+    deskW: 2.1, duplexCam: 3, camOf: { A: 2, C: 3 },
+  },
+};
+export const setOf = (name) => SETS[name] || SETS.pleincadre;
+// plan des caméras d'origine (le même que celui du simulateur, main.go)
+export const DEFAULT_LAYOUTS = {
+  pleincadre: DEFAULT_LAYOUT,
+  horschamp: { cameras: [
+    { id: 1, name: 'CAM 1', role: 'Large', x: 0, z: 6.2, h: 1.55, tx: 0, tz: -0.4, th: 1.0, focal: 12 },
+    { id: 2, name: 'CAM 2', role: 'Serré', x: 1.3, z: 4.2, h: 1.3, tx: 0, tz: -0.05, th: 1.2, focal: 38 },
+    { id: 3, name: 'CAM 3', role: 'Duplex', x: 0.3, z: 3.0, h: 1.55, tx: 0.35, tz: 0, th: 1.42, focal: 15 },
+  ] },
+};
+
 export function fovFromFocal(f) { return THREE.MathUtils.radToDeg(2 * Math.atan(SENSOR_H / 2 / f)); }
 export function hfovFromFocal(f) { return 2 * Math.atan(SENSOR_W / 2 / f); }
 
@@ -52,6 +75,7 @@ function noise(t, seed) { // bruit lisse 1D dans [-1, 1]
 }
 const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
 const UP = new THREE.Vector3(0, 1, 0);
+const ORIGIN = { x: 0, z: 0 };
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 function std(color, o = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.0, ...o }); }
@@ -119,34 +143,57 @@ function collarV() {
   return g;
 }
 
+// micro à main de la correspondante (manche noir, grille, bonnette aux couleurs de l'émission) ; x, y, z : place
+// de la main qui le tient ; le haut du micro penche vers la bouche
+export function micro(x, y, z) {
+  const m = new THREE.Group(); m.position.set(x, y, z); m.rotation.x = -0.35;
+  dyn(new THREE.CylinderGeometry(0.016, 0.012, 0.17, 12), lam(0x15161a), m, 0, 0.04, 0);
+  dyn(new THREE.SphereGeometry(0.03, 14, 10), lam(0x3a3d44), m, 0, 0.15, 0);
+  dyn(new THREE.BoxGeometry(0.048, 0.04, 0.048), lam(0xff7a2f), m, 0, 0.1, 0);
+  return m;
+}
+
 // ---------- personnage ----------
 // fixe : fauteuil et jambes (ajoutés au décor) · root : buste, bras et tête (animés)
+// SEEDS : chaque personne a ses propres variations (regard, clignements, gestes)
+export const SEEDS = { A: 1, B: 2, C: 3 };
+// LIFT : un personnage debout (correspondante en duplex) est le même personnage assis, rehaussé
+const LIFT = 0.35;
 class Person {
   constructor(key, def, look) {
-    this.key = key; this.def = def; this.seed = key === 'A' ? 1 : 2;
+    this.key = key; this.def = def; this.seed = SEEDS[key] || 1;
+    const lift = def.stand ? LIFT : 0;
     const g = this.root = new THREE.Group(), f = this.fixed = new THREE.Group();
     for (const o of [g, f]) { o.position.set(def.x, 0, def.z); o.rotation.y = def.yaw; }
+    g.position.y = lift;
     const dark = std(0x16181d, { roughness: 0.5 }), chrome = std(0x8a8f99, { metalness: 0.8, roughness: 0.3 });
 
     // fauteuil et jambes : immobiles, ils font partie du décor précalculé
-    mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.07, 24), dark, f, 0, 0.47, -0.02);
-    mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.44, 12), chrome, f, 0, 0.23, -0.02);
-    mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 24), chrome, f, 0, 0.02, -0.02);
-    mesh(new RoundedBoxGeometry(0.44, 0.52, 0.07, 3, 0.03), dark, f, 0, 0.82, -0.26).rotation.x = -0.12;
     const trouser = std(look.trouser, { roughness: 0.85 });
     const legs = this.legs = new THREE.Group(); f.add(legs); // masquées quand le personnage réaliste (qui a ses jambes) est affiché
-    for (const s of [-1, 1]) {
-      mesh(new THREE.CapsuleGeometry(0.075, 0.34, 4, 10), trouser, legs, s * 0.1, 0.55, 0.2).rotation.x = Math.PI / 2;
-      mesh(new THREE.CapsuleGeometry(0.06, 0.36, 4, 10), trouser, legs, s * 0.1, 0.27, 0.42);
-      mesh(new THREE.BoxGeometry(0.09, 0.06, 0.24), dark, legs, s * 0.1, 0.03, 0.48);
+    if (def.stand) {
+      for (const s of [-1, 1]) {
+        mesh(new THREE.CapsuleGeometry(0.075, 0.66, 4, 10), trouser, legs, s * 0.09, 0.52, 0);
+        mesh(new THREE.BoxGeometry(0.09, 0.06, 0.24), dark, legs, s * 0.1, 0.03, 0.05);
+      }
+    } else {
+      mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.07, 24), dark, f, 0, 0.47, -0.02);
+      mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.44, 12), chrome, f, 0, 0.23, -0.02);
+      mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 24), chrome, f, 0, 0.02, -0.02);
+      mesh(new RoundedBoxGeometry(0.44, 0.52, 0.07, 3, 0.03), dark, f, 0, 0.82, -0.26).rotation.x = -0.12;
+      for (const s of [-1, 1]) {
+        mesh(new THREE.CapsuleGeometry(0.075, 0.34, 4, 10), trouser, legs, s * 0.1, 0.55, 0.2).rotation.x = Math.PI / 2;
+        mesh(new THREE.CapsuleGeometry(0.06, 0.36, 4, 10), trouser, legs, s * 0.1, 0.27, 0.42);
+        mesh(new THREE.BoxGeometry(0.09, 0.06, 0.24), dark, legs, s * 0.1, 0.03, 0.48);
+      }
     }
     // Silhouette invisible au repos : elle ne sert qu'à projeter l'ombre du personnage dans le décor précalculé.
     const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     const sh = this.shadow = new THREE.Group(); f.add(sh);
     const caster = (geo, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, ghost); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; sh.add(m); };
-    caster(new THREE.CapsuleGeometry(0.165, 0.27, 4, 12), 0, 0.82, 0, 1.18, 1, 0.74);
-    caster(new THREE.SphereGeometry(0.11, 14, 10), 0, 1.3, 0.01, 0.95, 1.12, 1);
-    for (const s of [-1, 1]) caster(new THREE.BoxGeometry(0.09, 0.09, 0.42), s * 0.17, 0.86, 0.2);
+    caster(new THREE.CapsuleGeometry(0.165, 0.27, 4, 12), 0, 0.82 + lift, 0, 1.18, 1, 0.74);
+    caster(new THREE.SphereGeometry(0.11, 14, 10), 0, 1.3 + lift, 0.01, 0.95, 1.12, 1);
+    if (!def.stand) for (const s of [-1, 1]) caster(new THREE.BoxGeometry(0.09, 0.09, 0.42), s * 0.17, 0.86, 0.2);
 
     // buste : une seule pièce
     const torso = this.torso = new THREE.Group(); torso.position.set(0, 0.52, 0); g.add(torso);
@@ -209,8 +256,11 @@ class Person {
     this.mouth = dyn(new THREE.SphereGeometry(0.024, 16, 10), lam(0x4a1418), head, 0, 0.052, 0.088); this.mouth.scale.set(1, 0.14, 0.5);
     this.lip = dyn(new THREE.TorusGeometry(0.022, 0.0045, 6, 20), lam(look.lips), head, 0, 0.052, 0.096); this.lip.scale.set(1, 0.3, 0.6);
 
+    // micro à main (correspondante) : tenu dans la main droite, il suit le buste
+    if (def.stand) torso.add(micro(-0.04, 0.43, 0.24));
+
     this.state = { yaw: 0, pitch: 0, mouth: 0, energy: 0, init: false };
-    this.headWorld = new THREE.Vector3(def.x, STAGE.headH, def.z);
+    this.headWorld = new THREE.Vector3(def.x, STAGE.headH + lift, def.z);
   }
 
   // target : point regardé (repère monde) ; speak : 0..1 ; speaking : la personne a la parole
@@ -253,6 +303,17 @@ class Person {
     this.mouth.position.y = this.lip.position.y = 0.052 - m * 0.006;
     // mains : posées sur la table, gestes quand la personne parle
     const deskY = STAGE.desk.h + 0.045 - 0.52;
+    if (this.def.stand) { // debout : micro dans la main droite, main gauche le long du corps (gestes en parlant)
+      for (const a of this.arms) {
+        const g = st.energy * gestures, s = a.s;
+        const tx = s < 0 ? -0.04 : 0.19 + g * noise(wall * 1.25, sd + 31) * 0.05;
+        const ty = s < 0 ? 0.43 : 0.03 + g * Math.max(0, 0.35 + noise(wall * 0.95, sd + 41)) * 0.22;
+        const tz = s < 0 ? 0.24 : 0.12 + g * Math.max(0, noise(wall * 1.05, sd + 51)) * 0.1;
+        a.cur.x = damp(a.cur.x, tx, 7, dt); a.cur.y = damp(a.cur.y, ty, 7, dt); a.cur.z = damp(a.cur.z, tz, 7, dt);
+        this.solveArm(a);
+      }
+      return;
+    }
     for (const a of this.arms) {
       const s = a.s, g = st.energy * gestures;
       const tx = s * 0.13 + g * (noise(wall * 1.25, sd + 30 + s) * 0.09 + s * 0.05);
@@ -283,7 +344,70 @@ class Person {
 // source lumineuse : couleur poussée au-delà de 1, pour qu'elle produise un halo
 const lit = (hex, k = 2.4, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), ...o });
 
-function buildSet(scene, showName) {
+// Habillage du décor propre à chaque émission. Plein Cadre : bleus et violets, nébuleuse. Hors Champ : marine et
+// orange, lattes de bois éclairées par en dessous, logo « HORS » qui déborde du cadre « CHAMP ».
+const THEMES = {
+  pleincadre: {
+    name: 'PLEIN CADRE', ring: 0x4fd6ff, inner: 0x8a5cff, riser: ['#2c303c', '#20232d', '#14161c'],
+    wall: ['#03040a', '#0a1026', '#16224e'], beams: ['170,95,255', '55,165,255'], slats: false,
+    cols: [0x66d9ff, 0xb48cff], colGlow: ['70,190,255', '170,120,255'],
+    front: ['#2a3a6a', '#1b2440', '#10162a'], side: 0x1b2440, logoGlow: 'rgba(100,210,255,1)', filet: 0x66d9ff, filetGlow: '70,200,255',
+    book: 0x1f3b8a, bookX: 0.12, mugs: [-1, 1], cards: [-1, 1], beamWarm: 0xfff1d6, beamCool: 0x9fb8ff,
+  },
+  horschamp: {
+    name: 'HORS CHAMP', ring: 0xff7a2f, inner: 0xffc27a, riser: ['#2b2723', '#201d1a', '#141210'],
+    wall: ['#05070b', '#0d1824', '#1b2b3b'], beams: ['255,140,60', '255,205,150'], slats: true,
+    cols: [0xff9a4f, 0xffd9a8], colGlow: ['255,150,70', '255,210,160'],
+    front: ['#16395a', '#0f2740', '#081626'], side: 0x0f2740, logoGlow: 'rgba(255,140,60,1)', filet: 0xff8a3d, filetGlow: '255,140,60',
+    book: 0xc8642a, bookX: -0.55, mugs: [1], cards: [-1], beamWarm: 0xffe2bf, beamCool: 0xbfd4ff,
+  },
+};
+
+function drawScreenPC(c, w, h, showName) {
+  const gr = c.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#050a26'); gr.addColorStop(0.5, '#1c1766'); gr.addColorStop(1, '#062650');
+  c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  const cols = ['95,70,230', '45,125,255', '205,75,205', '45,190,225'];
+  for (let i = 0; i < 16; i++) { // nuages colorés
+    const x = hash(i + 3) * w, y = hash(i + 40) * h, r = (0.16 + hash(i + 80) * 0.3) * w;
+    const rg = c.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(${cols[i % 4]},0.3)`); rg.addColorStop(1, `rgba(${cols[i % 4]},0)`);
+    c.fillStyle = rg; c.fillRect(0, 0, w, h);
+  }
+  for (let i = 0; i < 420; i++) { const x = hash(i) * w, y = hash(i + 500) * h, r = hash(i + 900) * 1.8 + 0.3; c.fillStyle = `rgba(255,255,255,${0.25 + hash(i + 77) * 0.6})`; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+  for (let i = 0; i < 9; i++) { // quelques étoiles brillantes
+    const x = hash(i + 7.7) * w, y = hash(i + 61.3) * h, rg = c.createRadialGradient(x, y, 0, x, y, 16); rg.addColorStop(0, 'rgba(255,255,255,0.95)'); rg.addColorStop(0.2, 'rgba(190,220,255,0.5)'); rg.addColorStop(1, 'rgba(190,220,255,0)');
+    c.fillStyle = rg; c.fillRect(x - 16, y - 16, 32, 32);
+  }
+  // repères de cadre (quatre angles) autour du titre
+  const x0 = w * 0.19, y0 = h * 0.25, x1 = w * 0.81, y1 = h * 0.75, k = 70;
+  c.strokeStyle = 'rgba(130,215,255,0.95)'; c.lineWidth = 9; c.lineCap = 'square'; c.shadowColor = 'rgba(90,190,255,0.9)'; c.shadowBlur = 26;
+  for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { c.beginPath(); c.moveTo(x + dx * k, y); c.lineTo(x, y); c.lineTo(x, y + dy * k); c.stroke(); }
+  c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(120,200,255,0.85)'; c.shadowBlur = 38;
+  c.font = '800 178px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillText(showName, w / 2, h * 0.47);
+  c.shadowBlur = 0; c.font = '500 54px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillStyle = 'rgba(200,230,255,0.96)'; c.fillText('LE MAGAZINE DES DÉCOUVERTES', w / 2, h * 0.635);
+}
+
+// écran de Hors Champ : horizon marin au crépuscule, logo de l'émission (même dessin que le générique)
+function drawScreenHC(c, w, h) {
+  const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#0b1f33'); sky.addColorStop(0.55, '#1f3d5c'); sky.addColorStop(0.72, '#c86a3a'); sky.addColorStop(0.76, '#2a4a66'); sky.addColorStop(1, '#0b1f33');
+  c.fillStyle = sky; c.fillRect(0, 0, w, h);
+  const sun = c.createRadialGradient(w * 0.72, h * 0.72, 0, w * 0.72, h * 0.72, w * 0.32); sun.addColorStop(0, 'rgba(255,170,90,0.7)'); sun.addColorStop(1, 'rgba(255,170,90,0)');
+  c.fillStyle = sun; c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(255,200,150,0.18)'; c.lineWidth = 3; // reflets sur l'eau
+  for (let i = 0; i < 40; i++) { const y = h * (0.77 + hash(i + 2) * 0.2), x = hash(i + 9) * w, l = 40 + hash(i + 5) * 160; c.beginPath(); c.moveTo(x, y); c.lineTo(x + l, y); c.stroke(); }
+  // logo : cadre blanc « CHAMP », boîte orange « HORS » qui déborde de son coin
+  const cx = w / 2, cy = h * 0.44, fw = 1060, fh = 300;
+  c.fillStyle = 'rgba(11,31,51,0.55)'; c.fillRect(cx - fw / 2, cy - fh / 2, fw, fh);
+  c.strokeStyle = '#ffffff'; c.lineWidth = 12; c.strokeRect(cx - fw / 2, cy - fh / 2, fw, fh);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffffff';
+  c.font = '800 190px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillText('CHAMP', cx + 60, cy + 10);
+  const bx = cx - fw / 2 - 70, by = cy - fh / 2 - 80;
+  c.fillStyle = '#ff7a2f'; c.shadowColor = 'rgba(0,0,0,0.45)'; c.shadowBlur = 30; c.fillRect(bx, by, 380, 150); c.shadowBlur = 0;
+  c.fillStyle = '#0b1f33'; c.font = '800 112px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillText('HORS', bx + 190, by + 80);
+  c.fillStyle = '#f4ead8'; c.font = '600 50px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillText('JUSTE À CÔTÉ DU CADRE', cx, cy + fh / 2 + 90);
+}
+
+function buildSet(scene, showName, setName = 'pleincadre') {
+  const T = THEMES[setName] || THEMES.pleincadre, deskW = setOf(setName).deskW;
   const g = new THREE.Group(); scene.add(g);
   // noDepth : couches lumineuses ou d'ombre qui ne doivent rien masquer (absentes de la profondeur du décor) ;
   // soft : celles qui ne sont dessinées qu'avec la version soignée (lueurs, faisceaux : grandes surfaces à mélanger),
@@ -305,24 +429,27 @@ function buildSet(scene, showName) {
   const R = STAGE.riserR;
   mesh(new THREE.CylinderGeometry(R, R, 0.14, 96), std(0x15171d, { roughness: 0.4, metalness: 0.3 }), g, 0, 0.07, 0).castShadow = false;
   const riserTex = canvasTex(1024, 1024, (c, w, h) => {
-    const rg = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); rg.addColorStop(0, '#2c303c'); rg.addColorStop(0.7, '#20232d'); rg.addColorStop(1, '#14161c');
+    const rg = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); rg.addColorStop(0, T.riser[0]); rg.addColorStop(0.7, T.riser[1]); rg.addColorStop(1, T.riser[2]);
     c.fillStyle = rg; c.fillRect(0, 0, w, h);
     for (let i = 1; i <= 11; i++) { c.strokeStyle = `rgba(255,255,255,${i % 3 === 0 ? 0.09 : 0.035})`; c.lineWidth = i % 3 === 0 ? 3 : 1.5; c.beginPath(); c.arc(w / 2, h / 2, i * w / 24, 0, 7); c.stroke(); }
     c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 26; c.beginPath(); c.arc(w / 2, h / 2, w * 0.455, 0, 7); c.stroke(); // bande sombre avant le bord lumineux
     for (let i = 0; i < 5000; i++) { c.fillStyle = `rgba(255,255,255,${hash(i) * 0.035})`; c.fillRect(hash(i + 0.3) * w, hash(i + 0.7) * h, 2, 2); } // grain très léger
   });
   const top = mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshStandardMaterial({ map: riserTex, roughness: 0.34, metalness: 0.3 }), g, 0, 0.1405, 0); top.rotation.x = -Math.PI / 2; top.castShadow = false;
-  const ring = mesh(new THREE.TorusGeometry(R + 0.01, 0.025, 8, 128), lit(0x4fd6ff, 2.2), g, 0, 0.1, 0); ring.rotation.x = Math.PI / 2; ring.castShadow = false;
-  const inner = mesh(new THREE.RingGeometry(R - 0.5, R - 0.44, 128), lit(0x8a5cff, 1.7), g, 0, 0.142, 0); inner.rotation.x = -Math.PI / 2; inner.castShadow = false;
+  const ring = mesh(new THREE.TorusGeometry(R + 0.01, 0.025, 8, 128), lit(T.ring, 2.2), g, 0, 0.1, 0); ring.rotation.x = Math.PI / 2; ring.castShadow = false;
+  const inner = mesh(new THREE.RingGeometry(R - 0.5, R - 0.44, 128), lit(T.inner, 1.7), g, 0, 0.142, 0); inner.rotation.x = -Math.PI / 2; inner.castShadow = false;
   // reflets (version soignée du décor seulement) : le sol, et le dessus du praticable
   const reflectors = [mirror(new THREE.PlaneGeometry(40, 40), 0.002, 0.42, g), mirror(new THREE.CircleGeometry(R - 0.01, 96), 0.1415, 0.34, g)];
 
   // mur de fond courbe avec dégradé lumineux
   const wallTex = canvasTex(2048, 512, (c, w, h) => {
-    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#03040a'); gr.addColorStop(0.5, '#0a1026'); gr.addColorStop(1, '#16224e');
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, T.wall[0]); gr.addColorStop(0.5, T.wall[1]); gr.addColorStop(1, T.wall[2]);
     c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    if (T.slats) { // lattes de bois verticales, sombres, aux teintes légèrement différentes
+      for (let x = 0, i = 0; x < w; x += 26, i++) { c.fillStyle = `rgba(${120 + hash(i) * 40},${70 + hash(i + 3) * 25},${35 + hash(i + 7) * 15},${0.16 + hash(i + 11) * 0.1})`; c.fillRect(x, 0, 20, h); }
+    }
     for (let i = 0; i < 13; i++) { // faisceaux de couleur montant du sol
-      const x = (i + 0.5) / 13 * w, col = i % 2 ? '170,95,255' : '55,165,255';
+      const x = (i + 0.5) / 13 * w, col = i % 2 ? T.beams[0] : T.beams[1];
       c.save(); c.translate(x, h); c.scale(0.3, 1);
       const rg = c.createRadialGradient(0, 0, 4, 0, 0, h * 0.92); rg.addColorStop(0, `rgba(${col},0.95)`); rg.addColorStop(0.45, `rgba(${col},0.4)`); rg.addColorStop(1, `rgba(${col},0)`);
       c.fillStyle = rg; c.fillRect(-w, -h, 2 * w, h); c.restore();
@@ -339,69 +466,49 @@ function buildSet(scene, showName) {
   [-4.6, -3.3, 3.3, 4.6].forEach((x, i) => {
     const z = -3.1 + Math.abs(x) * 0.28;
     mesh(new RoundedBoxGeometry(0.34, 3.6, 0.2, 3, 0.03), std(0x191c26, { roughness: 0.35, metalness: 0.55 }), g, x, 1.8, z);
-    mesh(new THREE.BoxGeometry(0.07, 3.3, 0.02), lit(i % 2 ? 0x66d9ff : 0xb48cff, 2.1), g, x, 1.85, z + 0.103).castShadow = false;
-    decal(blob(i % 2 ? '70,190,255' : '170,120,255', 0.5), 1.5, 1.5, x, 0.004, z + 0.35, { blending: THREE.AdditiveBlending }); // lueur au pied
+    mesh(new THREE.BoxGeometry(0.07, 3.3, 0.02), lit(i % 2 ? T.cols[0] : T.cols[1], 2.1), g, x, 1.85, z + 0.103).castShadow = false;
+    decal(blob(i % 2 ? T.colGlow[0] : T.colGlow[1], 0.5), 1.5, 1.5, x, 0.004, z + 0.35, { blending: THREE.AdditiveBlending }); // lueur au pied
   });
 
-  // grand écran central : fond de nébuleuse, titre lumineux, repères de cadre
-  const screenTex = canvasTex(1920, 1080, (c, w, h) => {
-    const gr = c.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#050a26'); gr.addColorStop(0.5, '#1c1766'); gr.addColorStop(1, '#062650');
-    c.fillStyle = gr; c.fillRect(0, 0, w, h);
-    const cols = ['95,70,230', '45,125,255', '205,75,205', '45,190,225'];
-    for (let i = 0; i < 16; i++) { // nuages colorés
-      const x = hash(i + 3) * w, y = hash(i + 40) * h, r = (0.16 + hash(i + 80) * 0.3) * w;
-      const rg = c.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(${cols[i % 4]},0.3)`); rg.addColorStop(1, `rgba(${cols[i % 4]},0)`);
-      c.fillStyle = rg; c.fillRect(0, 0, w, h);
-    }
-    for (let i = 0; i < 420; i++) { const x = hash(i) * w, y = hash(i + 500) * h, r = hash(i + 900) * 1.8 + 0.3; c.fillStyle = `rgba(255,255,255,${0.25 + hash(i + 77) * 0.6})`; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
-    for (let i = 0; i < 9; i++) { // quelques étoiles brillantes
-      const x = hash(i + 7.7) * w, y = hash(i + 61.3) * h, rg = c.createRadialGradient(x, y, 0, x, y, 16); rg.addColorStop(0, 'rgba(255,255,255,0.95)'); rg.addColorStop(0.2, 'rgba(190,220,255,0.5)'); rg.addColorStop(1, 'rgba(190,220,255,0)');
-      c.fillStyle = rg; c.fillRect(x - 16, y - 16, 32, 32);
-    }
-    // repères de cadre (quatre angles) autour du titre
-    const x0 = w * 0.19, y0 = h * 0.25, x1 = w * 0.81, y1 = h * 0.75, k = 70;
-    c.strokeStyle = 'rgba(130,215,255,0.95)'; c.lineWidth = 9; c.lineCap = 'square'; c.shadowColor = 'rgba(90,190,255,0.9)'; c.shadowBlur = 26;
-    for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { c.beginPath(); c.moveTo(x + dx * k, y); c.lineTo(x, y); c.lineTo(x, y + dy * k); c.stroke(); }
-    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(120,200,255,0.85)'; c.shadowBlur = 38;
-    c.font = '800 178px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillText(showName, w / 2, h * 0.47);
-    c.shadowBlur = 0; c.font = '500 54px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillStyle = 'rgba(200,230,255,0.96)'; c.fillText('LE MAGAZINE DES DÉCOUVERTES', w / 2, h * 0.635);
-  });
+  // grand écran central : nébuleuse (Plein Cadre) ou horizon marin (Hors Champ), avec le titre de l'émission
+  const screenTex = canvasTex(1920, 1080, (c, w, h) => (setName === 'horschamp' ? drawScreenHC(c, w, h) : drawScreenPC(c, w, h, showName)));
   mesh(new RoundedBoxGeometry(4.34, 2.54, 0.12, 3, 0.035), std(0x0c0d12, { roughness: 0.3, metalness: 0.6 }), g, 0, 2.05, -2.85);
   const scr = mesh(new THREE.PlaneGeometry(4.14, 2.34), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false, color: 0xc4c4c4 }), g, 0, 2.05, -2.785); scr.castShadow = false;
   mesh(new THREE.BoxGeometry(0.5, 0.8, 0.3), std(0x15171d, { metalness: 0.5, roughness: 0.4 }), g, 0, 0.4, -2.85);
 
   // table : plateau clair verni posé sur un bandeau sombre, façade laquée avec le titre rétroéclairé
-  const D = STAGE.desk, zc = D.z, zf = zc + D.d / 2 - 0.1; // zf : plan de la façade
+  const D = { ...STAGE.desk, w: deskW }, zc = D.z, zf = zc + D.d / 2 - 0.1; // zf : plan de la façade
   mesh(new RoundedBoxGeometry(D.w, 0.05, D.d, 4, 0.018), new THREE.MeshPhysicalMaterial({ color: 0xe9e6df, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.25 }), g, 0, D.h, zc);
   mesh(new THREE.BoxGeometry(D.w - 0.1, 0.035, D.d - 0.08), std(0x10131c, { roughness: 0.4, metalness: 0.4 }), g, 0, D.h - 0.042, zc).castShadow = false;
   const frontTex = canvasTex(1024, 256, (c, w, h) => {
-    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2a3a6a'); gr.addColorStop(0.5, '#1b2440'); gr.addColorStop(1, '#10162a');
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, T.front[0]); gr.addColorStop(0.5, T.front[1]); gr.addColorStop(1, T.front[2]);
     c.fillStyle = gr; c.fillRect(0, 0, w, h);
     c.strokeStyle = 'rgba(255,255,255,0.03)'; c.lineWidth = 2; for (let x = -h; x < w; x += 22) { c.beginPath(); c.moveTo(x, h); c.lineTo(x + h, 0); c.stroke(); } // fines hachures
   });
   const panel = new THREE.MeshStandardMaterial({ map: frontTex, roughness: 0.28, metalness: 0.45 });
   mesh(new THREE.BoxGeometry(D.w - 0.2, D.h - 0.14, 0.06), panel, g, 0, (D.h + 0.14) / 2 - 0.02, zf);
-  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.06, D.h - 0.14, D.d - 0.25), std(0x1b2440, { roughness: 0.3, metalness: 0.45 }), g, s * (D.w / 2 - 0.13), (D.h + 0.14) / 2 - 0.02, zc);
+  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.06, D.h - 0.14, D.d - 0.25), std(T.side, { roughness: 0.3, metalness: 0.45 }), g, s * (D.w / 2 - 0.13), (D.h + 0.14) / 2 - 0.02, zc);
   const logoTex = canvasTex(1024, 160, (c, w, h) => {
     c.clearRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 96px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
-    c.shadowColor = 'rgba(100,210,255,1)'; c.shadowBlur = 22; c.fillStyle = '#ffffff';
+    c.shadowColor = T.logoGlow; c.shadowBlur = 22; c.fillStyle = '#ffffff';
     const txt = showName.split('').join(' '); c.fillText(txt, w / 2, h / 2 + 4); c.fillText(txt, w / 2, h / 2 + 4);
   });
-  const logo = mesh(new THREE.PlaneGeometry(1.5, 0.234), new THREE.MeshBasicMaterial({ map: logoTex, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(0xffffff).multiplyScalar(1.5) }), g, 0, 0.47, zf + 0.0315);
+  const logo = mesh(new THREE.PlaneGeometry(Math.min(1.5, D.w - 0.4), Math.min(1.5, D.w - 0.4) * 0.156), new THREE.MeshBasicMaterial({ map: logoTex, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(0xffffff).multiplyScalar(1.5) }), g, 0, 0.47, zf + 0.0315);
   logo.castShadow = false; noDepth.push(logo);
   // filets lumineux : sous le plateau et au pied de la façade
-  mesh(new THREE.BoxGeometry(D.w - 0.28, 0.016, 0.012), lit(0x66d9ff, 2.6), g, 0, D.h - 0.068, zf + 0.034).castShadow = false;
-  mesh(new THREE.BoxGeometry(D.w - 0.5, 0.03, 0.012), lit(0x66d9ff, 2.2), g, 0, 0.2, zf + 0.034).castShadow = false;
-  decal(blob('70,200,255', 0.32), D.w + 0.4, 1.5, 0, 0.143, zf + 0.55, { blending: THREE.AdditiveBlending });   // lueur du filet sur le praticable
+  mesh(new THREE.BoxGeometry(D.w - 0.28, 0.016, 0.012), lit(T.filet, 2.6), g, 0, D.h - 0.068, zf + 0.034).castShadow = false;
+  mesh(new THREE.BoxGeometry(D.w - 0.5, 0.03, 0.012), lit(T.filet, 2.2), g, 0, 0.2, zf + 0.034).castShadow = false;
+  decal(blob(T.filetGlow, 0.32), D.w + 0.4, 1.5, 0, 0.143, zf + 0.55, { blending: THREE.AdditiveBlending });   // lueur du filet sur le praticable
   decal(blob('0,0,0', 0.75), D.w + 0.9, D.d + 1.2, 0, 0.1425, zc - 0.05);                                        // ombre de contact sous la table
   // accessoires
   const mugM = new THREE.MeshPhysicalMaterial({ color: 0xf2f2f2, roughness: 0.25, clearcoat: 0.5 });
-  for (const s of [-1, 1]) {
-    mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.09, 24), mugM, g, s * 1.25, D.h + 0.07, zc + 0.05);
-    const handle = mesh(new THREE.TorusGeometry(0.026, 0.007, 8, 18, Math.PI), mugM, g, s * 1.25 + s * 0.04, D.h + 0.07, zc + 0.05); handle.rotation.z = -s * Math.PI / 2;
-    const cards = mesh(new THREE.BoxGeometry(0.2, 0.012, 0.14), std(0xfafafa, { roughness: 0.8 }), g, s * 0.6, D.h + 0.032, zc + 0.1); cards.rotation.y = -s * 0.5;
+  const mx = D.w / 2 - 0.3;
+  for (const s of T.mugs) {
+    mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.09, 24), mugM, g, s * mx, D.h + 0.07, zc + 0.05);
+    const handle = mesh(new THREE.TorusGeometry(0.026, 0.007, 8, 18, Math.PI), mugM, g, s * mx + s * 0.04, D.h + 0.07, zc + 0.05); handle.rotation.z = -s * Math.PI / 2;
   }
-  const book = mesh(new RoundedBoxGeometry(0.16, 0.03, 0.22, 2, 0.006), std(0x1f3b8a, { roughness: 0.5 }), g, 0.12, D.h + 0.04, zc + 0.08); book.rotation.y = 0.3;
+  for (const s of T.cards) { const cards = mesh(new THREE.BoxGeometry(0.2, 0.012, 0.14), std(0xfafafa, { roughness: 0.8 }), g, s * 0.6, D.h + 0.032, zc + 0.1); cards.rotation.y = -s * 0.5; }
+  const book = mesh(new RoundedBoxGeometry(0.16, 0.03, 0.22, 2, 0.006), std(T.book, { roughness: 0.5 }), g, T.bookX, D.h + 0.04, zc + 0.08); book.rotation.y = 0.3;
 
   // plantes : pot clair et longues feuilles en éventail
   const Z = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
@@ -439,14 +546,33 @@ function buildSet(scene, showName) {
   const apex = new THREE.Vector3(), aim = new THREE.Vector3();
   [[-3, 2.2], [-1, 2.2], [1, 2.2], [3, 2.2], [-2.5, -1.5], [2.5, -1.5], [0, -1.5]].forEach(([x, z], i) => {
     const b = mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.3, 14), metal, g, x, 4.33, z); b.rotation.x = z > 0 ? -0.7 : 0.7; b.castShadow = false;
-    const l = mesh(new THREE.CircleGeometry(0.1, 14), lit(i > 3 ? 0x9fb8ff : 0xfff1d6, 3), g, x, 4.22, z + (z > 0 ? -0.1 : 0.1)); l.rotation.x = z > 0 ? Math.PI / 2 + 0.87 : Math.PI / 2 - 0.87; l.castShadow = false;
+    const l = mesh(new THREE.CircleGeometry(0.1, 14), lit(i > 3 ? T.beamCool : T.beamWarm, 3), g, x, 4.22, z + (z > 0 ? -0.1 : 0.1)); l.rotation.x = z > 0 ? Math.PI / 2 + 0.87 : Math.PI / 2 - 0.87; l.castShadow = false;
     // faisceau : cône ouvert, la pointe au projecteur, dirigé vers la table
     apex.set(x, 4.2, z + (z > 0 ? -0.1 : 0.1)); aim.set(x * 0.3, 0.6, z > 0 ? 0.6 : -0.4);
-    const L = apex.distanceTo(aim), cone = new THREE.Mesh(new THREE.ConeGeometry(0.6, L, 40, 1, true), beamMat(i > 3 ? 0x9fb8ff : 0xfff1d6, i > 3 ? 0.22 : 0.16));
+    const L = apex.distanceTo(aim), cone = new THREE.Mesh(new THREE.ConeGeometry(0.6, L, 40, 1, true), beamMat(i > 3 ? T.beamCool : T.beamWarm, i > 3 ? 0.22 : 0.16));
     cone.position.copy(apex).add(aim).multiplyScalar(0.5); cone.quaternion.setFromUnitVectors(UP, apex.clone().sub(aim).normalize());
     g.add(cone); noDepth.push(cone); soft.push(cone);
   });
-  return { g, reflectors, noDepth, soft };
+  // lieu du duplex (Hors Champ) : photo du port en fond, loin derrière la correspondante
+  const backdrop = setName === 'horschamp' ? buildDuplex(g) : null;
+  return { g, reflectors, noDepth, soft, backdrop };
+}
+
+// Fond du duplex : la photographie du port (medias/<émission>/duplex_fond.jpg, chargée par Studio.setScenario) sur un
+// grand panneau à 10 m derrière la correspondante, placé pour que l'horizon de la photo soit à hauteur d'œil.
+// En attendant la photo, un ciel de crépuscule sur une eau sombre.
+const BACKDROP = { dist: 10, w: 16, eye: 0.62 }; // eye : hauteur de l'horizon dans la photo (0 en haut, 1 en bas)
+function buildDuplex(g) {
+  const tex = canvasTex(512, 288, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2a3a66'); gr.addColorStop(0.55, '#8a6a8a'); gr.addColorStop(0.62, '#3a4a66'); gr.addColorStop(1, '#2a2a30');
+    c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  });
+  const H = BACKDROP.w * 9 / 16;
+  // (couleur un peu réduite : la photo passe ensuite par la même courbe que le décor, qui l'éclaircit)
+  const m = mesh(new THREE.PlaneGeometry(BACKDROP.w, H), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.85, 0.85, 0.85) }), g,
+    DUPLEX_AT.x, 1.5 + (BACKDROP.eye - 0.5) * H, DUPLEX_AT.z - BACKDROP.dist);
+  m.castShadow = false;
+  return m;
 }
 
 function buildCameraModel(id) {
@@ -538,26 +664,40 @@ function mirror(geo, y, strength, parent) {
   return m;
 }
 
+// personnages stylisés de chaque décor
+const LOOKS = {
+  claire: { skin: 0xe8b796, jacket: 0x9c2440, shirt: 0xf3efe8, trouser: 0x20222a, hair: 0x4a2a1c, lips: 0xb9444e, style: 'bob' },
+  marc: { skin: 0xd9a47e, jacket: 0x24406e, shirt: 0xdfe7f2, trouser: 0x2a2c33, hair: 0x2b2622, lips: 0xa8685c, style: 'short', beard: true, glasses: true },
+  julien: { skin: 0xe2ad8a, jacket: 0x1f2f45, shirt: 0xf4f1ea, trouser: 0x1c1f26, hair: 0x3a2a20, lips: 0xb0675e, style: 'short' },
+  lea: { skin: 0xeab99a, jacket: 0x2f5d7c, shirt: 0xf0e6d6, trouser: 0x24262c, hair: 0x6b4a2e, lips: 0xb8505a, style: 'bob' },
+};
+const CAST = { pleincadre: { A: 'claire', B: 'marc' }, horschamp: { A: 'julien', C: 'lea' } };
+
 export class Studio {
+  // opts.set : décor ('pleincadre' par défaut, ou 'horschamp')
   constructor(opts = {}) {
-    this.opts = { showName: 'PLEIN CADRE', ...opts };
+    this.setName = SETS[opts.set] ? opts.set : 'pleincadre';
+    this.opts = { showName: THEMES[this.setName].name, ...opts };
+    const S = this.def = setOf(this.setName);
     // décor : rendu seulement au précalcul
     const scene = this.scene = new THREE.Scene();
     scene.background = new THREE.Color(0x05060a);
-    const set = buildSet(scene, this.opts.showName);
+    const set = buildSet(scene, this.opts.showName, this.setName);
+    this.backdrop = set.backdrop;
     // reflets : dessinés seulement avec la version soignée du décor ; noDepth : couches lumineuses (halos au sol,
     // faisceaux) qui ne doivent rien masquer, donc absentes de la profondeur du décor
     this.reflectors = set.reflectors; this.noDepth = set.noDepth; this.soft = set.soft; this.fx = false;
     // personnages : rendus à chaque image
     const live = this.live = new THREE.Scene();
 
-    this.people = {
-      A: new Person('A', STAGE.people.A, { skin: 0xe8b796, jacket: 0x9c2440, shirt: 0xf3efe8, trouser: 0x20222a, hair: 0x4a2a1c, lips: 0xb9444e, style: 'bob' }),
-      B: new Person('B', STAGE.people.B, { skin: 0xd9a47e, jacket: 0x24406e, shirt: 0xdfe7f2, trouser: 0x2a2c33, hair: 0x2b2622, lips: 0xa8685c, style: 'short', beard: true, glasses: true }),
-    };
+    const cast = CAST[this.setName];
+    this.keys = Object.keys(cast); // personnes du décor : A et B (Plein Cadre), A et C (Hors Champ)
+    this.people = {};
+    for (const k of this.keys) this.people[k] = new Person(k, S.people[k], LOOKS[cast[k]]);
     for (const p of Object.values(this.people)) { scene.add(p.fixed); live.add(p.root); }
     // personnages réalistes (bibliothèque Rocketbox) : chargés seulement si on les demande, voir setPeopleStyle
-    this.avatars = { A: new Avatar('A', STAGE.people.A, STAGE.desk.h + 0.025), B: new Avatar('B', STAGE.people.B, STAGE.desk.h + 0.025) };
+    this.avatars = {};
+    for (const k of this.keys) this.avatars[k] = new Avatar(k, S.people[k], STAGE.desk.h + 0.025, AVATAR_CFG[cast[k]]);
     for (const a of Object.values(this.avatars)) live.add(a.root);
     this.real = false; this.wantReal = false; this.avatarsReady = false; this.avatarsLoad = null;
 
@@ -594,13 +734,18 @@ export class Studio {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blitMat); this.quad.frustumCulled = false;
     this.quadScene = new THREE.Scene(); this.quadScene.add(this.quad);
     this.depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+    // image pleine de la caméra du duplex (sommaire) : recopiée telle quelle, sans décor ni personnage
+    this.stillMat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null } }, vertexShader: BLIT_VS,
+      fragmentShader: 'uniform sampler2D tColor; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tColor, vUv).rgb, 1.0); }',
+      depthTest: false, depthWrite: false, toneMapped: false });
+    this.images = []; this.stills = {}; this.still = null; this.stillOn = {}; this.onAir = [];
 
     this.cams = {}; this.models = {}; this.views = {}; this.hdrDraft = null; this.rev = 0; this.bakes = 0; this.lastMove = -1e9;
     this.layout = null; this.layoutKey = '';
     this.scenario = null;
-    this._last = 0; this._lookA = new THREE.Vector3(); this._lookB = new THREE.Vector3(); this._size = new THREE.Vector2();
+    this._last = 0; this._look = {}; for (const k of this.keys) this._look[k] = new THREE.Vector3(); this._size = new THREE.Vector2();
     this._frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._sphere = new THREE.Sphere(); this._c4 = new THREE.Vector4();
-    this.setLayout(JSON.parse(JSON.stringify(DEFAULT_LAYOUT)));
+    this.setLayout(JSON.parse(JSON.stringify(DEFAULT_LAYOUTS[this.setName])));
     this.lastMove = -1e9;
   }
 
@@ -633,11 +778,29 @@ export class Studio {
     if (this.hdrDraft) { this.hdrDraft.dispose(); this.hdrDraft = null; }
     for (const r of this.reflectors) r.getRenderTarget().dispose();
     for (const a of Object.values(this.avatars)) a.releaseGpu(); // pendant le football, les personnages du plateau ne gardent rien sur la carte graphique
+    for (const t of Object.values(this.stills)) if (t.tex) t.tex.dispose();
+    if (this.backdrop && this.backdrop.material.map) this.backdrop.material.map.dispose();
   }
+
+  // Abandon définitif (changement de décor) : tout ce qui est sur la carte graphique est rendu
+  dispose() {
+    this.disposeGpu();
+    const seen = new Set();
+    const free = (o) => o.traverse((m) => {
+      if (m.geometry && !seen.has(m.geometry)) { seen.add(m.geometry); m.geometry.dispose(); }
+      for (const mat of [].concat(m.material || [])) if (!seen.has(mat)) { seen.add(mat); if (mat.map) mat.map.dispose(); if (mat.emissiveMap) mat.emissiveMap.dispose(); mat.dispose(); }
+    });
+    free(this.scene); free(this.live);
+    for (const t of Object.values(this.stills)) t.dead = true;
+  }
+
+  // Place d'une caméra dans la scène : la caméra du duplex est comptée depuis la correspondante
+  place(c) { return c.id === this.def.duplexCam ? DUPLEX_AT : ORIGIN; }
 
   setShadows() { /* conservé pour compatibilité : les ombres sont désormais précalculées avec le décor */ }
 
   setLayout(layout) {
+    if (layout.set && layout.set !== this.setName) return; // plan d'un autre décor (arrivé avant le changement d'émission)
     const key = JSON.stringify(layout.cameras);
     this.layout = layout;
     if (key === this.layoutKey) return; // rien n'a bougé : le décor précalculé reste valable
@@ -649,9 +812,10 @@ export class Studio {
         cam.layers.enableAll(); cam.layers.disable(c.id);
         const m = this.models[c.id] = buildCameraModel(c.id); this.scene.add(m.g);
       }
-      cam.fov = fovFromFocal(c.focal); cam.position.set(c.x, c.h, c.z); cam.lookAt(c.tx, c.th, c.tz); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      const o = this.place(c);
+      cam.fov = fovFromFocal(c.focal); cam.position.set(c.x + o.x, c.h, c.z + o.z); cam.lookAt(c.tx + o.x, c.th, c.tz + o.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       const m = this.models[c.id];
-      m.g.position.set(c.x, 0, c.z);
+      m.g.position.set(c.x + o.x, 0, c.z + o.z);
       m.col.scale.y = Math.max(0.2, c.h - 0.25); m.col.position.y = 0.1 + (c.h - 0.25) / 2;
       m.headG.position.set(0, c.h, 0); m.headG.quaternion.copy(cam.quaternion);
     }
@@ -666,7 +830,8 @@ export class Studio {
     let key = '';
     for (const c of this.layout.cameras) {
       if (c.id === camId) { key += JSON.stringify(c); continue; }
-      this._sphere.center.set(c.x, c.h * 0.55, c.z); this._sphere.radius = Math.max(0.9, c.h * 0.6);
+      const o = this.place(c);
+      this._sphere.center.set(c.x + o.x, c.h * 0.55, c.z + o.z); this._sphere.radius = Math.max(0.9, c.h * 0.6);
       let seen = this._frustum.intersectsSphere(this._sphere);
       if (!seen && this.fx) { this._sphere.center.y = -this._sphere.center.y; seen = this._frustum.intersectsSphere(this._sphere); } // son reflet dans le sol
       key += seen ? JSON.stringify(c) : '|-';
@@ -699,7 +864,7 @@ export class Studio {
     const real = this.wantReal && this.avatarsReady;
     if (real === this.real) return;
     this.real = real;
-    for (const k of ['A', 'B']) { this.people[k].root.visible = !real; this.people[k].legs.visible = !real; this.avatars[k].root.visible = real; }
+    for (const k of this.keys) { this.people[k].root.visible = !real; this.people[k].legs.visible = !real; this.avatars[k].root.visible = real; }
     // visages réalistes : moins de lumière diffuse et un projecteur principal plus marqué, pour donner du modelé
     this.liveAmbient.intensity = real ? 0.72 : 1.15; this.liveKey.intensity = real ? 2.9 : 2.3;
     // les jambes stylisées font partie du décor précalculé : il faut le refaire pour chaque caméra
@@ -713,9 +878,39 @@ export class Studio {
     this.scenario = sc;
     this.lines = sc ? sc.items.filter((i) => i.type === 'line') : [];
     this.medias = sc ? sc.items.filter((i) => i.type === 'media') : [];
+    // images pleines de la caméra du duplex (sommaire) et fond du duplex : dans le dossier de l'émission
+    this.images = this.def.duplexCam && sc ? sc.items.filter((i) => i.type === 'image') : [];
+    const dir = sc ? `/medias/${encodeURIComponent(sc.id)}/` : '';
+    for (const im of this.images) if (!this.stills[im.file]) this.loadStill(im.file, dir + encodeURIComponent(im.file) + '.jpg');
+    const bg = sc && sc.duplex && sc.duplex.background;
+    if (this.backdrop && bg && this.backdropUrl !== dir + bg) {
+      this.backdropUrl = dir + bg;
+      new THREE.TextureLoader().load(this.backdropUrl, (t) => {
+        if (!this.backdrop) return;
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        const old = this.backdrop.material.map; this.backdrop.material.map = t; this.backdrop.material.needsUpdate = true; if (old) old.dispose();
+        this.rev++; this.lastMove = -1e9; for (const v of Object.values(this.views)) v.key = null; // décor du duplex à refaire
+      }, undefined, () => console.warn('Fond du duplex introuvable : ' + this.backdropUrl));
+    }
+    // moments où la correspondante est « à l'antenne » : de la question qui la lance à sa dernière réponse
+    this.onAir = [];
+    for (const l of this.lines) {
+      if (l.who !== 'C') continue;
+      const last = this.onAir[this.onAir.length - 1];
+      if (last && l.start - last[1] < 25) last[1] = l.start + l.dur + 2.5; else this.onAir.push([l.start - 10, l.start + l.dur + 2.5]);
+    }
   }
 
-  camPos(id, out) { const c = this.layout.cameras.find((k) => k.id === id) || this.layout.cameras[0]; return out.set(c.x, c.h, c.z); }
+  loadStill(file, url) {
+    const st = this.stills[file] = { tex: null };
+    new THREE.TextureLoader().load(url, (t) => {
+      if (st.dead) { t.dispose(); return; }
+      // recopiée sans conversion : l'image est déjà prête à afficher
+      t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; st.tex = t;
+    }, undefined, () => console.warn('Image du sommaire introuvable : ' + url));
+  }
+
+  camPos(id, out) { const c = this.layout.cameras.find((k) => k.id === id) || this.layout.cameras[0], o = this.place(c); return out.set(c.x + o.x, c.h, c.z + o.z); }
 
   // t : temps de l'émission (s) ; live : l'émission tourne ; wall : horloge du PC (s)
   update(t, live, wall) {
@@ -725,23 +920,45 @@ export class Studio {
       for (const l of this.lines) { if (t >= l.start - 0.25 && t < l.start + l.dur + 0.15) { cur = l; break; } }
       for (const m of this.medias) if (t >= m.start && t < m.start + m.dur) inMedia = true;
     }
-    const actors = this.actors();
-    for (const key of ['A', 'B']) {
-      const p = actors[key], other = actors[key === 'A' ? 'B' : 'A'];
-      const tgt = key === 'A' ? this._lookA : this._lookB;
+    const actors = this.actors(), camOf = this.def.camOf;
+    // image pleine du sommaire sur la caméra du duplex
+    this.still = null;
+    if (live) for (const im of this.images) if (t >= im.start && t < im.start + im.dur) this.still = im;
+    for (const key of this.keys) {
+      const p = actors[key], tgt = this._look[key];
       let speak = 0, speaking = false, mode = 'idle';
-      if (cur) {
-        if (cur.who === key) { mode = cur.look; speaking = t >= cur.start && t < cur.start + cur.dur;
-          if (speaking) { const f = (t - cur.start) * 50, i = Math.floor(f), e = cur.env; const a = +(e[i] || 0), b = +(e[i + 1] || 0); speak = (a + (b - a) * (f - i)) / 9; }
-        } else mode = cur.look === 'cam' || cur.look === 'wide' ? (noise(wall * 0.25, p.seed + 60) > 0.2 ? 'cam1' : 'other') : 'other';
-      } else if (live && !inMedia) mode = 'other';
+      if (cur && cur.who === key) {
+        mode = cur.look; speaking = t >= cur.start && t < cur.start + cur.dur;
+        if (speaking) { const f = (t - cur.start) * 50, i = Math.floor(f), e = cur.env; const a = +(e[i] || 0), b = +(e[i + 1] || 0); speak = (a + (b - a) * (f - i)) / 9; }
+      } else if (this.def.duplexCam) mode = this.soloMode(key, p, t, live, inMedia, cur, wall);
+      else if (cur) mode = cur.look === 'cam' || cur.look === 'wide' ? (noise(wall * 0.25, p.seed + 60) > 0.2 ? 'cam1' : 'other') : 'other';
+      else if (live && !inMedia) mode = 'other';
       else { const k = hash(Math.floor(wall / 4.5 + p.seed * 0.5) + p.seed * 31); mode = k < 0.45 ? 'notes' : k < 0.8 ? 'other' : 'cam1'; }
-      if (mode === 'other') { tgt.copy(other.headWorld); if (!speaking && noise(wall * 0.21, p.seed + 70) > 0.62) mode = 'notes'; }
-      if (mode === 'cam') this.camPos(key === 'A' ? 2 : 3, tgt);
+      if (mode === 'other') { tgt.copy(actors[key === 'A' ? 'B' : 'A'].headWorld); if (!speaking && noise(wall * 0.21, p.seed + 70) > 0.62) mode = 'notes'; }
+      if (mode === 'cam') this.camPos(camOf[key], tgt);
       else if (mode === 'wide' || mode === 'cam1') this.camPos(1, tgt);
+      else if (mode === 'monitor') { this.camPos(2, tgt); tgt.x += 0.9; tgt.y -= 0.15; } // écran de retour, à côté de la caméra
+      else if (mode === 'port') { // la correspondante regarde le port autour d'elle
+        const a = noise(wall * 0.11, p.seed + 80) * 1.1 + (noise(wall * 0.05, p.seed + 90) > 0 ? 0.5 : -0.5);
+        tgt.set(p.def.x + Math.sin(a) * 4, 1.4, p.def.z + Math.cos(a) * 4);
+      }
       if (mode === 'notes') tgt.set(p.def.x + Math.sin(p.def.yaw) * 0.45, STAGE.desk.h, p.def.z + Math.cos(p.def.yaw) * 0.45);
-      p.animate(dt, wall, tgt, speak, speaking, key === 'A' ? 0.55 : 1);
+      p.animate(dt, wall, tgt, speak, speaking, key === 'A' ? 0.55 : key === 'C' ? 0.8 : 1);
     }
+  }
+
+  // Hors Champ, personne qui n'a pas la parole. Le présentateur suit le duplex sur l'écran de retour, regarde sa
+  // caméra ou ses notes ; la correspondante écoute (regard caméra) tant qu'elle est à l'antenne, sinon elle attend
+  // en regardant le port, avec de temps en temps un coup d'œil vers la caméra.
+  soloMode(key, p, t, live, inMedia, cur, wall) {
+    const k = hash(Math.floor(wall / 4.5 + p.seed * 0.5) + p.seed * 31);
+    if (key === 'C') {
+      if (live && this.onAir.some(([a, b]) => t >= a && t < b)) return 'cam';
+      return k < 0.7 ? 'port' : 'cam';
+    }
+    if (cur && cur.who === 'C') return noise(wall * 0.2, p.seed + 60) > 0.45 ? 'notes' : 'monitor';
+    if (live && !inMedia) return k < 0.6 ? 'cam' : 'notes';
+    return k < 0.55 ? 'notes' : k < 0.8 ? 'cam' : 'cam1';
   }
 
   // Zones de l'écran où les personnages peuvent se trouver : deux rectangles par personne (tête, buste et bras),
@@ -754,16 +971,20 @@ export class Studio {
     const BOXES = this.real ? [[0.3, 1.02, 1.62, -0.32, 0.36], [0.58, 0.62, 1.3, -0.38, 0.72]]
       : [[0.27, 1.08, 1.52, -0.28, 0.3], [0.52, 0.5, 1.24, -0.32, 0.72]];
     const LEGS = [0.32, 0.08, 0.74, -0.3, 0.86];
+    // debout (correspondante) : buste et tête plus hauts, main gauche le long du corps, micro devant la bouche
+    const STAND = [[0.3, 1.28, 1.88, -0.32, 0.4], [0.5, 0.75, 1.5, -0.38, 0.62]], STAND_LEGS = [0.3, 0, 1.0, -0.3, 0.35];
     // rectangle d'une boîte à l'écran : null si elle est hors champ, 'cross' si elle traverse le plan de la caméra
+    // (au-delà de la portée de la caméra : invisible. Hors Champ : le présentateur, vu de la caméra du duplex.)
     const project = (p, [dx, ya, yb, za, zb]) => {
-      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9, behind = 0;
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9, behind = 0, far = 0;
       for (let k = 0; k < 8; k++) {
         v.set(p.def.x + (k & 1 ? dx : -dx), k & 2 ? yb : ya, p.def.z + (k & 4 ? zb : za), 1).applyMatrix4(m);
+        if (v.w > cam.far) far++;
         if (v.w <= 0.05) { behind++; continue; }
         const px = (v.x / v.w * 0.5 + 0.5) * w, py = (v.y / v.w * 0.5 + 0.5) * h;
         bx0 = Math.min(bx0, px); bx1 = Math.max(bx1, px); by0 = Math.min(by0, py); by1 = Math.max(by1, py);
       }
-      if (behind === 8) return null;              // derrière la caméra
+      if (behind === 8 || far === 8) return null; // derrière la caméra, ou trop loin
       if (behind > 0) return 'cross';             // à cheval sur le plan de la caméra : on ne prend pas de risque
       const x0 = Math.max(0, Math.floor(bx0) - 20), y0 = Math.max(0, Math.floor(by0) - 20), x1 = Math.min(w, Math.ceil(bx1) + 20), y1 = Math.min(h, Math.ceil(by1) + 20);
       return x1 <= x0 || y1 <= y0 ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; // null : hors champ
@@ -773,12 +994,12 @@ export class Studio {
     const seen = {};
     for (const [key, p] of Object.entries(this.people)) {
       seen[key] = false;
-      for (const box of BOXES) {
+      for (const box of p.def.stand ? STAND : BOXES) {
         const r = project(p, box);
-        if (r === 'cross') return { full: true, seen: { A: true, B: true } };
+        if (r === 'cross') { for (const k of this.keys) seen[k] = true; return { full: true, seen }; }
         if (r) { rects.push(r); seen[key] = true; }
       }
-      if (!seen[key] && this.real) seen[key] = !!project(p, LEGS);
+      if (!seen[key] && this.real) seen[key] = !!project(p, p.def.stand ? STAND_LEGS : LEGS);
     }
     if (!rects.length) return { empty: true, seen };
     let area = 0, ux0 = 1e9, uy0 = 1e9, ux1 = 0, uy1 = 0;
@@ -895,8 +1116,18 @@ export class Studio {
       else if (now - v.lastDraft > 200) v = this.bake(renderer, camId, w, h, true);
     } else if (v.draft && now - this.lastMove >= 300) v = this.bake(renderer, camId, w, h, false);
 
+    // image pleine (sommaire) sur la caméra du duplex : elle remplace tout ; au retour, l'image entière est refaite
+    if (camId === this.def.duplexCam) {
+      const st = this.still && this.stills[this.still.file];
+      if (st && st.tex) {
+        this.quad.material = this.stillMat; this.stillMat.uniforms.tColor.value = st.tex;
+        renderer.render(this.quadScene, this.quadCam);
+        this.stillOn[camId] = true; return;
+      }
+      if (this.stillOn[camId]) { this.stillOn[camId] = false; v.fresh = true; }
+    }
     // un personnage réaliste hors du champ de cette caméra n'est pas envoyé à la carte graphique
-    if (this.real) for (const k of ['A', 'B']) this.avatars[k].root.visible = v.zones.seen[k];
+    if (this.real) for (const k of this.keys) this.avatars[k].root.visible = v.zones.seen[k];
     this.quad.material = this.blitMat;
     this.blitMat.uniforms.tColor.value = v.rt.texture; this.blitMat.uniforms.tDepth.value = v.rt.depthTexture;
     const z = v.zones, clip = partial && !v.fresh && !z.full;
