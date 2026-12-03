@@ -74,6 +74,12 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   précalcul soigné 0,6 -> 1,2 s sur le banc logiciel ; la version rapide (`draft`) n'a ni reflets, ni halos, ni lueurs
   (`this.soft`). Listes `reflectors` / `noDepth` / `soft` à tenir à jour si l'on ajoute un objet transparent au décor
   (sinon il entre dans la profondeur et masque les personnages). Pas de nouveau réglage (configVersion 8 inchangé).
+  Relecture `plateau-graphisme` du 3 décembre : coût par image identique à la 1.8 (mêmes appels WebGL), rien de grave ;
+  corrigé ensuite : reflets rendus à part dans `Studio.bake` (`renderReflet`), à demi-définition, puis floutés (ils faisaient
+  de fines bandes), autres caméras visibles dans les reflets (`viewKey` en tient compte), feuilles des plantes fondues en un
+  maillage, fuite au retour du football (`envRT`). Non corrigé : le précalcul soigné reste ~2 fois plus long qu'en 1.8
+  (4 rendus du décor au lieu de 2 ; ≈ 0,4 s en 960x540 sur le banc, la correction des reflets n'y change rien), les
+  personnages n'ont ni reflet ni faisceau sur eux (ils ne sont pas dans le précalcul).
   **Jamais vu en régie**, ni au mélangeur en 1080i50 (scintillement possible des filets lumineux).
 - Version 1.8 (demande de l'utilisateur : « personnages plus réalistes, par exemple Rocketbox de Microsoft, sans alourdir
   ni faire ramer comme avant ; ajoute un agent qui le vérifie » ; il trouvait l'image « un peu simple et un peu brute ») :
