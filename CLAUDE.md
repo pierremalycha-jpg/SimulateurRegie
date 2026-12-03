@@ -95,6 +95,8 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   matériaux libérés au changement de décor, décor lu dans le même instantané que le scénario (`Snapshot()["set"]`).
   Non corrigé : un changement d'émission fige la sortie ≈ 3 s sur le banc logiciel (compilation des shaders), lumières de
   contour bleu/violet de Plein Cadre aussi sur Hors Champ, `web/avatars` = 6,2 Mo (4 avatars, 2 chargés par émission).
+  Retour de l'utilisateur après essai du zip 2.1 : « ça fonctionne nickel » (sans détails sur le sommaire en DVE ni la note
+  de fluidité).
 - Version 2.0 : reportage « Les veilleurs de la nuit » refait avec Higgsfield (5 plans MAGI-2, interview aux lèvres
   synchronisées par `sync_so`, musique ElevenLabs Music), même durée 50,72 s et mêmes instants de voix ; réplique
   `REPORTAGE_ITW` régénérée (même voix « Ines »). Mise à jour en régie : remplacer `medias\CLIPS\REPORTAGE.mp4`.
