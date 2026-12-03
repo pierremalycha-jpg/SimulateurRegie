@@ -47,7 +47,8 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   + `annonces.json`, embarqués dans l'exécutable (fabriqués par `content/annonces/build_annonces.py`). Réglages
   `scripte`, `scripte_volume`, `scripte_replays` (`/api/scripte`). `report.go` : rapport zip pour l'assistance (`/api/report`).
 - `content/` : fabrication des contenus (voix, musiques, clips). Voix et habillage générés avec Higgsfield
-  dans `content/higgsfield/` (voir `SOURCES.md`). `build/medias/` : voix et clips livrés.
+  dans `content/higgsfield/` (voir `SOURCES.md`) ; depuis la 2.0, tous les clips (génériques, pub, reportage) sont des vidéos
+  Higgsfield montées par `content/render_habillage.js` + `habillage.html` (`render_clips.js` ne sert plus). `build/medias/` : voix et clips livrés.
 - `tools/test_interface.js` : essai de l'interface dans Chromium, simulateur lancé à côté (scripte, décompte, raccourcis,
   confirmations, réglages refusés, rapport) ; `tools/test_annonces.mjs` : calcul des annonces.
 - `tools/check_plateau.js` : garde-fou du rendu du plateau (poids, géométrie, processeur, image exacte, coût en rendu
@@ -66,7 +67,12 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 - Essai local sans Windows : `REGIESIM_DIR=<dossier avec medias/> REGIESIM_NOBROWSER=1 build/regiesim-linux`,
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
-## État (2 décembre 2026)
+## État (3 décembre 2026)
+- Version 2.0 : reportage « Les veilleurs de la nuit » refait avec Higgsfield (5 plans MAGI-2, interview aux lèvres
+  synchronisées par `sync_so`, musique ElevenLabs Music), même durée 50,72 s et mêmes instants de voix ; réplique
+  `REPORTAGE_ITW` régénérée (même voix « Ines »). Mise à jour en régie : remplacer `medias\CLIPS\REPORTAGE.mp4`.
+  Pas de nouveau réglage (configVersion 8 inchangé). Écrite en parallèle des 1.7-1.9 (branche à part, puis fusion) :
+  d'abord numérotée 1.7, renumérotée 2.0. Vérifié ici : fichier, niveaux, calage voix/lèvres ; pas lu dans CasparCG.
 - Version 1.9 (l'utilisateur a dit « oui pour le décor » après la 1.8) : décor du plateau enrichi dans `buildSet`
   (`scene.js`) — sol et praticable réfléchissants (`mirror` : `Reflector` de three.js en couche additive), halos
   (`BLOOM`, passes dans `Studio.bake`), faisceaux (`beamMat`), bureau verni au titre rétroéclairé, écran, plantes,

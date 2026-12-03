@@ -1,15 +1,15 @@
 # Médias générés avec Higgsfield (2 décembre 2026)
 
-Ces fichiers servent à fabriquer `GENERIQUE.mp4`, `GENERIQUE_FIN.mp4` et `PUB.mp4` (le `REPORTAGE` n'a pas changé).
+Ces fichiers servent à fabriquer `GENERIQUE.mp4`, `GENERIQUE_FIN.mp4`, `PUB.mp4` et, depuis la 2.0 (3 décembre 2026),
+`REPORTAGE.mp4` (voir la section « Reportage » plus bas).
 Ils sont gardés ici parce qu'une nouvelle génération ne redonnerait pas les mêmes images.
 
-Montage : `node content/render_habillage.js build/medias/CLIPS` (≈ 1 min 15). Le script ajoute l'habillage
+Montage : `node content/render_habillage.js build/medias/CLIPS [CLIP …]` (≈ 1 min 15 par clip de 50 s). Le script ajoute l'habillage
 (`content/habillage.html` : titres, crédits, cartons « PUBLICITÉ », signature de la marque), mixe le son
 (voix off baissant la musique, niveau -19 LUFS comme les autres clips) et garde les durées de la version 1.2
 (12 s, 11 s, 16,71 s) : la chronologie de l'émission ne bouge pas.
 
-Attention : `content/render_clips.js` (ancien rendu dessiné) réécrit les mêmes fichiers ; ne le relancer que pour le REPORTAGE
-(`node content/render_clips.js build/medias/CLIPS REPORTAGE`).
+Attention : `content/render_clips.js` (ancien rendu dessiné) réécrit les mêmes fichiers ; il ne sert plus pour aucun clip livré.
 
 ## Vidéos — modèle MAGI-2 (Sand AI), 1080p 25 i/s, sans son, 16:9 (30 à 33 crédits chacune)
 
@@ -87,6 +87,43 @@ Modèle `elevenlabs_v4`, réglages par défaut (≈ 0,3 à 0,9 crédit la phrase
 Le cri « BUUUT ! » était souvent compris « Bot » ou « Butte » : les phrases de but sont écrites « Buuuuut ! »,
 « Il y a but ! » ou « Et c'est le but ! ». Contrôle par Whisper de chaque phrase : les écarts restants sont l'accent
 (« Cue de sifflet », « corneur ») et les noms d'équipes écrits en minuscules.
+
+## Reportage « Les veilleurs de la nuit » (version 2.0, 3 décembre 2026)
+
+Avant la 2.0, le reportage était dessiné par programme (`clips.html`) ; seules ses voix venaient de Higgsfield.
+Il est maintenant fait de 5 plans vidéo Higgsfield, montés par `render_habillage.js` (clip `REPORTAGE`) avec l'habillage
+de `habillage.html` (titre, synthé de l'interviewée, carton « Extinction de l'éclairage public… », signature, fondus).
+Durée (50,72 s), coupes et instants des voix inchangés : la chronologie de l'émission ne bouge pas.
+
+Plans : modèle MAGI-2 (Sand AI), 1080p 25 i/s, sans son, 16:9, 2,5 crédits la seconde.
+
+| Fichier | Durée | Utilisé | Consigne (résumé) |
+|---|---|---|---|
+| `rep_montagne.mp4` | 11,28 s | 0 → 10,16 s | Vol de drone vers un petit observatoire à coupole sur un sommet enneigé, Voie lactée, croissant de lune, lueur d'une ville dans la vallée. |
+| `rep_coupole.mp4` | 8,08 s | 0 → 7,68 s | La fente de la coupole s'ouvre sur un télescope éclairé en rouge ; au premier plan, visiteurs et bénévoles avec lampes frontales rouges. |
+| `rep_itw.mp4` | 13,2 s | 0 → 12,16 s | Interview de nuit : femme d'une quarantaine d'années, parka verte, micro du journaliste en bas à gauche, lunette sur trépied derrière. **Lèvres synchronisées** (Sync Lipsync 3, `sync_so`) sur `voix/REPORTAGE_ITW.mp3`, qui commence à 0,48 s dans le plan. |
+| `rep_vallee.mp4` | 13,2 s | 0 → 12,48 s | Accéléré : une vallée éclairée en orange s'éteint quartier par quartier (≈ 4,5 à 7 s dans le plan) et la Voie lactée apparaît. |
+| `rep_ciel.mp4` | 9,04 s | 0 → 8,24 s | Silhouettes de trois personnes et d'une lunette sur une colline, étoiles filantes, lente montée vers la Voie lactée. |
+
+Le plan d'interview d'origine (avant synchronisation) est le travail Higgsfield `c3d0aa69-67c7-40ca-adf2-e8928fbb5771`.
+
+Son :
+- `music_reportage.mp3` : ElevenLabs Music v2.5, 52 s, instrumental (piano, nappes, cordes douces, célesta), baissée sous la voix ;
+  elle finit d'elle-même à 50,7 s.
+- Voix : `voix/REPORTAGE_R1` … `R4` inchangées (« Callum », 1.4). `voix/REPORTAGE_ITW.mp3` a été **régénérée** le 3 décembre 2026
+  (même voix « Ines » `023ebf5e-1970-40d8-825c-a5ef6a1dd4ff`, même texte, Eleven v4) : la synchronisation des lèvres devait
+  partir d'un son déjà chez Higgsfield. Elle dure 11,19 s une fois préparée (11,06 s pour l'ancienne prise).
+- Mixage : voix aux instants 1,30 / 10,579 / 18,32 / 30,504 / 43,17 s, ensemble à -19 LUFS (musique seule ≈ -25 LUFS).
+
+Coût : ≈ 135 crédits (plans) + 40 (synchronisation) + musique et voix.
+
+Pour refaire le reportage après un changement de réplique :
+```
+cd content
+python gen_voices.py scenario_etoiles.json ../build/medias clips REPORTAGE
+cd .. && node content/render_habillage.js build/medias/CLIPS REPORTAGE
+```
+Si la réplique de l'interview change, il faut refaire la synchronisation des lèvres de `rep_itw.mp4` (sinon la bouche ne suit plus).
 
 ## Annonces de la scripte (version 1.7) — Eleven v4 via Higgsfield
 

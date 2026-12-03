@@ -4,8 +4,9 @@
 - `websrc/` : moteur 3D du plateau (`scene.js`), page caméra (`cam.js`), interface (`ui.js`) ; `web/` : pages et styles embarqués dans l'exécutable.
 - `content/` : fabrication des contenus — `scenario_etoiles.json` (texte de l'émission), `gen_voices.py` (voix + chronologie),
   `gen_clips_audio.py` (musiques et mixage des clips), `clips.html` + `render_clips.js` (images des clips).
-  Générique, générique de fin et pub : fonds vidéo, musiques et voix générés avec Higgsfield dans `content/higgsfield/`
-  (voir `content/higgsfield/SOURCES.md`), montés par `habillage.html` + `render_habillage.js`. Le reportage reste dessiné par `render_clips.js`.
+  Générique, générique de fin, pub et (depuis la 2.0) reportage : vidéos, musiques et voix générées avec Higgsfield dans
+  `content/higgsfield/` (voir `content/higgsfield/SOURCES.md`), montés par `habillage.html` + `render_habillage.js`.
+  `clips.html` + `render_clips.js` (anciens clips dessinés) ne servent plus pour les fichiers livrés.
 - `build.sh` : `npm i` puis construit `build/RegieSim.exe` ; `package.sh` : assemble `dist/RegieSim` et le zip.
 
 Voix (version 1.4) : générées avec Higgsfield (Eleven v4), une par réplique dans `content/higgsfield/voix/`

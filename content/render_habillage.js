@@ -1,6 +1,6 @@
-// Monte GÉNÉRIQUE, GÉNÉRIQUE_FIN et PUB à partir des fonds vidéo, musiques et voix générés avec Higgsfield
+// Monte GÉNÉRIQUE, GÉNÉRIQUE_FIN, PUB et REPORTAGE à partir des vidéos, musiques et voix générées avec Higgsfield
 // (dossier content/higgsfield/, voir higgsfield/SOURCES.md) et de l'habillage dessiné par habillage.html.
-// Les durées restent celles de la version 1.2 (12 s, 11 s, 16,71 s) : la chronologie de l'émission ne change pas.
+// Les durées restent celles de la version 1.2 (12 s, 11 s, 16,71 s, 50,72 s) : la chronologie de l'émission ne change pas.
 // Usage : node content/render_habillage.js <dossier_sortie> [CLIP ...]
 //         node content/render_habillage.js --still CLIP t fichier.png [CLIP t fichier.png ...]   (images de contrôle)
 const { chromium } = require('playwright');
@@ -31,6 +31,23 @@ const CLIPS = {
       { f: 'vo_P2.mp3', at: 8.8, vo: true },
       { f: 'vo_P3.mp3', at: 11.75, vo: true },
       { f: 'jingle_pub.mp3', at: 14.71, from: 0, to: 2.0, fout: 0.35 },
+    ],
+  },
+  REPORTAGE: {
+    // « Les veilleurs de la nuit » : 5 plans MAGI-2 coupés sur des images entières (coupes à 10,16 / 17,84 / 30,00 / 42,48 s),
+    // voix off et interview aux mêmes instants qu'en version 1.4 : la durée (50,72 s) et la chronologie ne changent pas.
+    // Le plan d'interview est synchronisé (lèvres) sur la réplique REPORTAGE_ITW, posée à 18,32 s (elle commence à 0,48 s dans rep_itw.mp4).
+    dur: 50.71, vstart: 0,
+    video: [['rep_montagne.mp4', 0, 10.16], ['rep_coupole.mp4', 0, 7.68], ['rep_itw.mp4', 0, 12.16],
+      ['rep_vallee.mp4', 0, 12.48], ['rep_ciel.mp4', 0, 8.24]],
+    audio: [
+      { f: 'music_reportage.mp3', at: 0, from: 0, to: 50.72, vol: 0.45, fin: 0.3, fout: 1.5, duck: true },
+      // voix déjà préparées par gen_voices.py (silences coupés, niveau) à partir de higgsfield/voix/
+      { f: '../work/REPORTAGE_R1.wav', at: 1.3, vo: true },
+      { f: '../work/REPORTAGE_R2.wav', at: 10.579, vo: true },
+      { f: '../work/REPORTAGE_ITW.wav', at: 18.32, vo: true },
+      { f: '../work/REPORTAGE_R3.wav', at: 30.504, vo: true },
+      { f: '../work/REPORTAGE_R4.wav', at: 43.17, vo: true },
     ],
   },
 };

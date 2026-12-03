@@ -1,5 +1,13 @@
-RÉGIESIM 1.9 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 2.0 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
+
+NOUVEAU EN 2.0 : le REPORTAGE « Les veilleurs de la nuit » est refait en vraies
+images (vidéos générées avec Higgsfield, comme le générique et la pub) ; la
+bénévole interviewée parle à l'image, lèvres synchronisées. Même durée, mêmes
+tops : rien ne change dans le déroulé de l'émission ni dans les annonces de la
+scripte. Mise à jour depuis la 1.6, la 1.7, la 1.8 ou la 1.9 : remplacer
+RegieSim.exe, ce fichier et « medias\CLIPS\REPORTAGE.mp4 » (le petit zip
+« mise-a-jour » contient ces fichiers).
 
 NOUVEAU EN 1.9 : un DÉCOR DE PLATEAU PLUS SOIGNÉ. Sol et praticable cirés qui
 reflètent le décor, halos autour des sources lumineuses, faisceaux des
@@ -528,9 +536,10 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 
 9. À SAVOIR
 -----------
-  - Mise à jour depuis la 1.6 ou la 1.7 : remplacer RegieSim.exe et ce fichier,
+  - Mise à jour depuis la 1.6, la 1.7, la 1.8 ou la 1.9 : remplacer RegieSim.exe,
+    ce fichier et « medias\CLIPS\REPORTAGE.mp4 » (nouveau reportage en 2.0),
     c'est tout (la voix de la scripte et les personnages réalistes sont à
-    l'intérieur de RegieSim.exe, qui passe de 9 à 13 Mo). Depuis une version
+    l'intérieur de RegieSim.exe). Depuis une version
     plus ancienne : copier aussi le dossier « medias\COMMENTAIRE » (commentaires
     du football, arrivés en 1.6) ; depuis une version antérieure à la 1.4, remplacer
     aussi « medias\ETOILES » et « medias\CLIPS » (voix, reportage, génériques
