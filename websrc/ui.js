@@ -4,6 +4,7 @@ import { Studio, STAGE, SENSOR_H, hfovFromFocal, FOCAL_MIN, FOCAL_MAX } from './
 import { Stadium, hudModel, PITCH } from './stadium.js';
 import { connect, showTime, post, serverNow } from './sync.js';
 import { Scripte, plateauCues, footCues, plateauCountdown } from './annonces.js';
+import { createMenu } from './menu.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -46,6 +47,12 @@ let state = null, scenario = null, scenarioKey = '', layout = null, sel = 2;
 let dragging = null, localEdit = 0, dirty = false;
 let listen = null; // null = automatique (écoute si CasparCG absent)
 
+// menu principal (écran d'accueil) : par-dessus la régie ; tant qu'il est ouvert, les aperçus 3D sont presque à l'arrêt
+// et les raccourcis de la régie sont coupés (la barre d'espace ne doit pas lancer l'émission derrière le menu)
+let menuOpen = false;
+const menu = createMenu({ el, send, ask, getState: () => state, onToggle: (open) => { menuOpen = open; } });
+$('#btnMenu').addEventListener('click', () => menu.open('main'));
+
 // ---------- moniteurs 3D ----------
 const glCanvas = document.createElement('canvas'); glCanvas.width = 640; glCanvas.height = 360;
 let renderer = null, studio = null;
@@ -78,7 +85,7 @@ function frame(now) {
   const live3d = state && state.caspar.state === 'ready'; // CasparCG calcule déjà les caméras : on ménage la carte graphique
   // l'agent « Ressources » peut espacer les aperçus si le PC est chargé
   // football : 4 aperçus de stade complets ; on les espace davantage quand CasparCG calcule déjà les sorties
-  const every = live3d ? Math.max(foot ? 150 : 100, (state.agents && state.agents.ui_preview_ms) || 100) : foot ? 60 : 38;
+  const every = menuOpen ? 1000 : live3d ? Math.max(foot ? 150 : 100, (state.agents && state.agents.ui_preview_ms) || 100) : foot ? 60 : 38;
   if (now - lastDraw < every) return; lastDraw = now;
   const st = state ? showTime(state) : { t: 0, live: false };
   if (foot && fstadium && fstadium.md) {
@@ -261,7 +268,7 @@ function seekSection(dir) {
   if (j >= 0 && j < secs.length) send('/api/show', { action: 'seek', t: secs[j].start });
 }
 document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return;
+  if (menuOpen || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return;
   const tg = e.target, typing = tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || (tg.tagName === 'INPUT' && !/checkbox|radio|range|button/.test(tg.type));
   if (typing) return;
   const range = tg.tagName === 'INPUT' && tg.type === 'range';
@@ -471,6 +478,7 @@ function apply(s) {
     + (igpu ? ' CasparCG utilise la puce graphique intégrée Intel : si le PC a une carte NVIDIA ou AMD, l\'imposer pour casparcg.exe dans Paramètres Windows → Système → Affichage → Graphiques (« Performances élevées »).' : '');
   ri.style.color = fl.length && Math.min(...fl) < want - 1 ? 'var(--bad)' : '';
   drawClips(); syncMedia();
+  menu.update(s);
 }
 
 // ---------- note de fluidité ----------
@@ -538,9 +546,10 @@ $('#btnQuit').addEventListener('click', async () => {
   offline = true; if (saying) saying.pause(); stopVoice(); stopFootAudio();
   document.body.innerHTML = '<p style="padding:40px;font-size:18px">Simulateur arrêté. Vous pouvez fermer cette fenêtre.</p>'; setTimeout(() => window.close(), 600);
 });
+const printLogo = el('img', { src: 'menu/logo-bts.png', class: 'plogo', alt: '' }); // chargé d'avance : l'impression part tout de suite
 $('#btnPrint').addEventListener('click', (e) => {
   e.stopPropagation(); if (!scenario) return;
-  const a = $('#printArea'); a.textContent = '';
+  const a = $('#printArea'); a.textContent = ''; a.append(printLogo.cloneNode());
   a.append(el('h1', { text: 'Conducteur — ' + scenario.title }));
   if (foot) {
     const tb = el('table', {}, el('tr', {}, ...['N°', 'Début', 'Séquence', 'Source', 'Indications'].map((h) => el('th', { text: h }))));
@@ -563,6 +572,7 @@ $('#btnPrint').addEventListener('click', (e) => {
 buildPlan(); buildCams(); select(2);
 connect(apply, (ok) => {
   if (ok || offline) return; offline = true;
+  menu.offline();
   $('#caspar').textContent = 'Simulateur déconnecté'; $('#caspar').className = 'pill bad';
   setBanner('Simulateur déconnecté : la fenêtre noire « RegieSim » a peut-être été fermée. Relancer RegieSim.exe ; cette page se reconnecte toute seule.', true);
 });

@@ -1,5 +1,20 @@
-RÉGIESIM 2.0 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 2.1 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
+
+NOUVEAU EN 2.1 : un MENU PRINCIPAL, comme dans un jeu vidéo. Au lancement,
+RégieSim s'ouvre sur un écran d'accueil aux couleurs du BTS Audiovisuel :
+  - « Nouvelle séance » : choisir l'émission (« Plein Cadre » ou le football,
+    avec la durée du match), puis « Entrer en régie » ;
+  - « Comment ça marche » : le principe, le câblage (vos vraies sorties SDI),
+    le conducteur, les caméras, le football et les raccourcis, en six étapes ;
+  - « Réglages », « À propos » (crédits), « Quitter ».
+Au clavier : flèches haut/bas pour choisir, Entrée pour valider, Échap pour
+revenir. Depuis la régie, le bouton « RégieSim menu » en haut à gauche ramène
+au menu : l'émission et les sorties SDI continuent pendant ce temps (rien n'est
+coupé). Si la page est rechargée pendant une émission, elle revient directement
+sur la régie. Rien ne change dans la régie elle-même ni dans les réglages.
+Mise à jour : remplacer RegieSim.exe et ce fichier, et ajouter LICENCE-Inter.txt
+(le petit zip « mise-a-jour » contient ces fichiers).
 
 NOUVEAU EN 2.0 : le REPORTAGE « Les veilleurs de la nuit » est refait en vraies
 images (vidéos générées avec Higgsfield, comme le générique et la pub) ; la
@@ -45,7 +60,7 @@ Blackmagic DeckLink Duo 2, en 1080i50 :
 Les élèves réalisent l'émission au mélangeur, conducteur en main, sans installer
 ni caméras ni lumière.
 
-Deuxième scénario (menu « Émission » en haut de l'écran) : un MATCH DE FOOTBALL.
+Deuxième scénario (menu principal → « Nouvelle séance », ou liste « Émission » en haut de la régie) : un MATCH DE FOOTBALL.
 Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 
 
@@ -56,6 +71,7 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
   casparcg\        dossier VIDE : c'est ici qu'il faut copier CasparCG (voir point 2)
   LISEZ-MOI.txt    ce fichier
   LICENCE-Rocketbox.txt   licence (MIT) des personnages réalistes, à garder avec le programme
+  LICENCE-Inter.txt       licence (OFL) de la police du menu, à garder avec le programme
 
   RégieSim crée lui-même, au premier lancement : config.json (réglages),
   plateau.json (position des caméras) et logs\ (journaux).
@@ -614,6 +630,7 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
   Clubs, joueurs, publicités et sons du stade fictifs, fabriqués par le
   simulateur. Sortie vidéo : CasparCG Server (GPL v3, casparcg.com),
   à copier depuis votre installation. Rendu 3D : three.js (licence MIT).
+  Police du menu : Inter (SIL Open Font License, licence dans LICENCE-Inter.txt).
   Personnages réalistes du plateau : Microsoft Rocketbox Avatar Library
   (© 2020 Microsoft, licence MIT, github.com/microsoft/Microsoft-Rocketbox),
   avatars « Business_Female_02 » et « Male_Adult_05 », allégés pour le

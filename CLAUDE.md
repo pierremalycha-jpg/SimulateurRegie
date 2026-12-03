@@ -46,6 +46,14 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
   sortie son du PC de l'interface, **jamais** par CasparCG (rien à voir avec `voice_output`). Fichiers `web/annonces/*.mp3`
   + `annonces.json`, embarqués dans l'exécutable (fabriqués par `content/annonces/build_annonces.py`). Réglages
   `scripte`, `scripte_volume`, `scripte_replays` (`/api/scripte`). `report.go` : rapport zip pour l'assistance (`/api/report`).
+- Menu principal (2.1) : `websrc/menu.js` (`createMenu`, appelé par `ui.js`) + `web/menu.css` + bloc `#home` en tête de
+  `web/index.html`. Écran d'accueil par-dessus la régie (vues `main`, `scenarios`, `guide`, `about`), ouvert au chargement
+  sauf si l'émission tourne déjà (rechargement) ou avec `?regie` ; tant qu'il est ouvert, raccourcis de la régie coupés
+  (`menuOpen`) et aperçus 3D à 1 image/s. Il ne fait qu'appeler `/api/show` et `/api/foot` et réutilise les fenêtres
+  Réglages / Quitter. Fichiers `web/menu/` : logo du BTS (fourni par l'utilisateur ; `logo-bts-sombre.png` = version pour
+  fond sombre, anneau intact et textes blancs ; `anneau.png` = icône), images fixes du plateau et du stade (rendues avec
+  `cam.html`), police Inter (OFL, `inter-LICENCE.txt` copiée en `LICENCE-Inter.txt` par `package.sh`). Direction
+  artistique demandée : « simple, efficace, épurée, inspirée d'Apple » (fond noir, verre dépoli, l'élément choisi s'éclaire en blanc).
 - `content/` : fabrication des contenus (voix, musiques, clips). Voix et habillage générés avec Higgsfield
   dans `content/higgsfield/` (voir `SOURCES.md`) ; depuis la 2.0, tous les clips (génériques, pub, reportage) sont des vidéos
   Higgsfield montées par `content/render_habillage.js` + `habillage.html` (`render_clips.js` ne sert plus). `build/medias/` : voix et clips livrés.
@@ -61,13 +69,17 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 ## Commandes
 - `npm install` puis `./build.sh` : construit `web/dist` et `build/RegieSim.exe` (+ `build/regiesim-linux`).
 - `go test ./...` : tests de la logique (niveaux, note, migration des réglages). `node tools/test_annonces.mjs` : annonces
-  de la scripte. Simulateur local lancé : `node tools/test_interface.js` (44 vérifications de l'interface) et
+  de la scripte. Simulateur local lancé : `node tools/test_interface.js` (55 vérifications de l'interface, menu compris) et
   `node tools/check_plateau.js` (garde-fou du rendu). `node tools/test_repli.js` : repli des personnages (lance son propre simulateur).
 - `./package.sh` : assemble `dist/RegieSim` et le zip à livrer.
 - Essai local sans Windows : `REGIESIM_DIR=<dossier avec medias/> REGIESIM_NOBROWSER=1 build/regiesim-linux`,
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
 ## État (3 décembre 2026)
+- Version 2.1 (demande de l'utilisateur, avec le logo du BTS en pièce jointe : « une véritable interface, comme un jeu vidéo,
+  avec un menu principal, un choix de scénario, les explications du fonctionnement ») : menu principal décrit plus haut.
+  Ni la régie, ni les sorties, ni les réglages ne changent (configVersion 8 inchangé). Vérifié ici dans Chromium (1920x1080
+  et 1366x768, `tools/test_interface.js` : 55 vérifications dont 10 sur le menu) ; **pas vu sur le PC de la régie**.
 - Version 2.0 : reportage « Les veilleurs de la nuit » refait avec Higgsfield (5 plans MAGI-2, interview aux lèvres
   synchronisées par `sync_so`, musique ElevenLabs Music), même durée 50,72 s et mêmes instants de voix ; réplique
   `REPORTAGE_ITW` régénérée (même voix « Ines »). Mise à jour en régie : remplacer `medias\CLIPS\REPORTAGE.mp4`.

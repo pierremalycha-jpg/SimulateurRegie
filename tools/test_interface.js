@@ -30,7 +30,26 @@ const check = (name, cond, detail = '') => { n++; if (!cond) failed++; console.l
   await api('/api/show', { action: 'stop' }); await api('/api/show', { action: 'scenario', id: 'ETOILES' });
   await api('/api/scripte', { on: true, volume: 80, replays: true });
   await p.goto(base + '/'); await p.waitForTimeout(2500);
-  check('version 1.9 servie', (await state()).version === '1.9');
+  check('version 2.1 servie', (await state()).version === '2.1');
+  // ----- menu principal (2.1) : il s'ouvre au lancement, par-dessus la régie -----
+  check('menu principal ouvert au lancement', await p.locator('#home').isVisible() && (await p.locator('#home').getAttribute('data-view')) === 'main');
+  check('logo du BTS chargé', await p.evaluate(() => { const i = document.querySelector('.home-logo'); return i.complete && i.naturalWidth > 0; }));
+  check('menu : « Nouvelle séance » en premier, éclairé', await p.evaluate(() => document.activeElement && document.activeElement.id === 'homeNew'));
+  await p.keyboard.press('Space'); await p.waitForTimeout(300);
+  check('barre d\'espace dans le menu : l\'émission ne part pas derrière', (await state()).show.status === 'idle');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300); // (la barre d'espace a validé « Nouvelle séance » : retour au menu)
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+  check('flèche bas + Entrée : « Comment ça marche »', (await p.locator('#home').getAttribute('data-view')) === 'guide');
+  await p.keyboard.press('ArrowRight'); await p.waitForTimeout(400);
+  check('guide : flèche droite = étape suivante, câblage réel affiché', (await text('#guideStep')) === '2 / 6' && (await p.locator('#guideSdi li').count()) === 4, await text('#guideStep'));
+  await shot('0-guide');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  check('Échap : retour au menu', (await p.locator('#home').getAttribute('data-view')) === 'main');
+  await p.click('#homeNew'); await p.waitForTimeout(500);
+  check('choix de l\'émission : une carte par scénario', (await p.locator('#homeCards .card').count()) === (await state()).scenarios.length);
+  await shot('0-emissions');
+  await p.click('#homeCards .card[data-id="ETOILES"] .pill-btn'); await p.waitForTimeout(700);
+  check('« Entrer en régie » : menu fermé, régie visible', !(await p.locator('#home').isVisible()) && await p.locator('#btnPlay').isVisible());
   check('personnages réalistes demandés par défaut (réglage automatique)', (await state()).render.people === 'real' && (await state()).render.people_auto === true);
   await p.waitForFunction(() => document.querySelector('#sPeople') && true); await p.waitForTimeout(1500);
   check('décompte à l\'arrêt : « Prêt »', (await text('#cdLabel')).startsWith('Prêt'), await text('#cdLabel'));
@@ -158,6 +177,15 @@ const check = (name, cond, detail = '') => { n++; if (!cond) failed++; console.l
   await p.keyboard.press('?'); await p.waitForTimeout(300);
   check('touche ? : aide-mémoire', await p.locator('#dlgHelp').evaluate((d) => d.open)); await shot('6-aide');
   await p.keyboard.press('Escape');
+
+  // ----- retour au menu depuis la régie, choix du football par le menu -----
+  await p.click('#btnMenu'); await p.waitForTimeout(500);
+  check('bouton « menu » : menu ouvert, « Reprendre la régie » proposé', await p.locator('#home').isVisible() && await p.locator('#homeResume').isVisible());
+  await p.click('#homeNew'); await p.waitForTimeout(400);
+  await p.click('#homeCards .card[data-id="FOOT"] .seg button:nth-child(1)'); await p.click('#homeCards .card[data-id="FOOT"] .pill-btn'); await p.waitForTimeout(1500);
+  st = await state();
+  check('menu : football choisi, durée 5 min appliquée', st.show.scenario === 'FOOT' && st.foot.minutes === 5, `${st.show.scenario} ${st.foot.minutes} min`);
+  await api('/api/foot', { minutes: 8 }); await api('/api/show', { action: 'scenario', id: 'ETOILES' });
 
   check('aucune erreur dans la page', errors.length === 0, errors.slice(0, 3).join(' | '));
   await b.close();
