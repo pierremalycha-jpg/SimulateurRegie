@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -13,13 +14,14 @@ type fakeHooks struct {
 	stops   int
 	holds   int
 	journal []string
+	simple  []bool // appels à setPeople
 }
 
 func newTestAgents() (*Agents, *fakeHooks) {
 	f := &fakeHooks{reloads: map[int]int{}}
 	g := newAgents(agentHooks{
 		reload: func(id int) { f.reloads[id]++ }, redraw: func() { f.redraws++ }, stopCam4: func() { f.stops++ },
-		setDetail: func(n int) { f.detail = n }, holdTier: func(time.Duration) { f.holds++ }, note: func(s string) { f.journal = append(f.journal, s) },
+		setDetail: func(n int) { f.detail = n }, setPeople: func(v bool) { f.simple = append(f.simple, v) }, holdTier: func(time.Duration) { f.holds++ }, note: func(s string) { f.journal = append(f.journal, s) },
 	})
 	return g, f
 }
@@ -154,7 +156,7 @@ func TestRessourcesStopsStrayCam4OnPlateau(t *testing.T) {
 	}
 	o.Pages[4].Silent, o.Now = 30, now.Add(4*time.Second)
 	g.Tick(o)
-	if g.res.Fixed != 1 || g.res.Status != "veille" {
+	if g.res.Fixed != 1 || g.res.Status != "veille" { // (les pages affichent encore le football : rien à mesurer)
 		t.Fatalf("après l'arrêt : corrigé %d, état %s", g.res.Fixed, g.res.Status)
 	}
 }
@@ -265,5 +267,233 @@ func TestSupervisorAcceptsMonotonicDescent(t *testing.T) {
 	g.mu.Unlock()
 	if g.res.Note != 10 {
 		t.Fatalf("descente régulière sanctionnée : %.0f (%s)", g.res.Note, g.res.Why)
+	}
+}
+
+// plateau en cours, 3 pages saines, personnages réalistes en réglage automatique
+func plateau(now time.Time) obs {
+	o := obs{Now: now, SinceSelect: 500, Ready: true, ReadyFor: 100, Score: 10, Budget: 40, CPU: 30, People: "real", PeopleAuto: true}
+	for id := 1; id <= 3; id++ {
+		o.Pages[id] = pageObs{Silent: 1, Sc: "ETOILES#0", Eng: "plateau", DT: 0, Cost: 0.4, Heap: 60, FPS: 25}
+	}
+	o.Pages[4] = pageObs{Silent: -1, DT: math.NaN()}
+	return o
+}
+
+func TestPeopleStayRealisticWhenFluid(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 60; i++ { // 2 minutes sans histoire
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		g.Tick(o)
+	}
+	if len(f.simple) != 0 || g.res.Status != "ok" {
+		t.Fatalf("PC à l'aise : les personnages réalistes doivent rester (appels %v, état %s)", f.simple, g.res.Status)
+	}
+	if g.res.Note != 10 {
+		t.Fatalf("note du superviseur : %.0f (%s)", g.res.Note, g.res.Why)
+	}
+}
+
+func TestPeopleSimplifiedWhenSlow(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	o := plateau(now)
+	o.Score, o.Pages[2].FPS = 6, 19
+	g.Tick(o) // début de la charge : on attend 4 s, et la définition patiente
+	if len(f.simple) != 0 || f.holds == 0 {
+		t.Fatalf("pas de décision sur une seule mesure (appels %v), et le réglage de la définition doit attendre (%d)", f.simple, f.holds)
+	}
+	o.Now = now.Add(2 * time.Second)
+	g.Tick(o)
+	o.Now = now.Add(4 * time.Second)
+	g.Tick(o)
+	if len(f.simple) != 1 || !f.simple[0] {
+		t.Fatalf("après 4 s de charge élevée : retour aux personnages simplifiés attendu (appels %v)", f.simple)
+	}
+	// une fois simplifiés, l'agent n'insiste pas et ne revient pas en arrière de lui-même
+	o.People = "simple"
+	for i := 3; i < 40; i++ {
+		o.Now = now.Add(time.Duration(i) * 2 * time.Second)
+		if i > 8 {
+			o.Score, o.Pages[2].FPS = 10, 25
+		}
+		g.Tick(o)
+	}
+	if len(f.simple) != 1 {
+		t.Fatalf("un seul changement attendu, pas d'allers-retours : %v", f.simple)
+	}
+}
+
+func TestPeopleNotTouchedWhenChosenByHand(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 10; i++ {
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.PeopleAuto, o.Score, o.Pages[1].FPS = false, 5, 15 // « Réalistes » imposé dans les Réglages
+		g.Tick(o)
+	}
+	if len(f.simple) != 0 {
+		t.Fatalf("un choix fait à la main n'est jamais modifié par l'agent : %v", f.simple)
+	}
+}
+
+func TestPeopleSimplifiedOnSoftwareRendering(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	o := plateau(now)
+	o.Soft = true
+	g.Tick(o)
+	if len(f.simple) != 1 || !f.simple[0] {
+		t.Fatalf("rendu logiciel : personnages simplifiés d'emblée (appels %v)", f.simple)
+	}
+}
+
+func TestPeopleStartupPeakIgnored(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 8; i++ { // CasparCG vient de démarrer : pages en cours de chargement
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.ReadyFor, o.Score, o.Pages[1].FPS = float64(4+2*i), 4, 10
+		g.Tick(o)
+	}
+	if len(f.simple) != 0 {
+		t.Fatalf("le pic du démarrage ne doit pas faire simplifier les personnages : %v", f.simple)
+	}
+}
+
+func TestSupervisorCatchesIdleOnPlateau(t *testing.T) {
+	g, _ := newTestAgents()
+	now := time.Now()
+	g.hooks.setPeople = func(bool) {}
+	// agent rendu inopérant : on simule un constat sans réaction en trafiquant son état
+	for i := 0; i < 12; i++ {
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.Score = 5
+		g.mu.Lock()
+		g.res.lastRun = o.Now
+		g.supervise(o)
+		g.mu.Unlock()
+	}
+	if g.res.Note > 7 {
+		t.Fatalf("image saccadée avec les personnages réalistes et agent inactif : note %.0f", g.res.Note)
+	}
+}
+
+func TestMigrationToV8(t *testing.T) {
+	c := defaultConfig()
+	c.Version, c.People, c.PeopleAutoSimple, c.Quality, c.Scripte = 7, "", true, "low", false
+	if !migrateConfig(&c) || c.People != "auto" || c.PeopleAutoSimple || c.Quality != "low" || c.Scripte {
+		t.Fatalf("migration vers la v8 : %+v", c)
+	}
+	a := &App{cfg: c}
+	if a.peopleLocked() != "real" {
+		t.Fatal("réglage automatique : personnages réalistes au départ")
+	}
+	a.cfg.PeopleAutoSimple = true
+	if a.peopleLocked() != "simple" {
+		t.Fatal("réglage automatique après repli : personnages simplifiés")
+	}
+	a.cfg.People = "real"
+	if a.peopleLocked() != "real" {
+		t.Fatal("choix manuel « réalistes » : il l'emporte sur le repli automatique")
+	}
+	if !softGPU("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device)") || softGPU("ANGLE (NVIDIA GeForce GTX 1660)") {
+		t.Fatal("détection du rendu logiciel")
+	}
+}
+
+// Au démarrage, tant que les personnages réalistes peuvent encore être retirés, le réglage de la définition attend :
+// c'est l'agent qui agit le premier, jamais l'inverse.
+func TestPeopleHoldDefinitionDuringStartup(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 16; i++ { // de 2 s à 32 s après « prêt », PC qui peine dès le lancement
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.ReadyFor, o.Score, o.Pages[1].FPS = float64(2+2*i), 4, 12
+		before := f.holds
+		g.Tick(o)
+		if len(f.simple) == 0 && f.holds == before {
+			t.Fatalf("à %.0f s : le réglage de la définition doit attendre tant que les personnages sont réalistes", o.ReadyFor)
+		}
+	}
+	if len(f.simple) != 1 {
+		t.Fatalf("PC qui peine dès le lancement : personnages simplifiés une fois le démarrage passé (appels %v)", f.simple)
+	}
+}
+
+func TestPeopleKeptWhenOnlyTheProcessorIsBusy(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 20; i++ {
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.CPU = 97 // un autre logiciel occupe le processeur, mais l'image est fluide
+		g.Tick(o)
+	}
+	if len(f.simple) != 0 {
+		t.Fatalf("image fluide : un processeur chargé par autre chose ne fait pas retirer les personnages réalistes (%v)", f.simple)
+	}
+}
+
+func TestPeopleKeptJustAfterFootball(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 10; i++ { // 20 s après le retour au plateau : pages en rechargement, cadence basse
+		o := plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.SinceSelect, o.Score, o.Pages[1].FPS, o.Pages[2].FPS = float64(2*i), 5, 16, 22
+		g.Tick(o)
+	}
+	if len(f.simple) != 0 {
+		t.Fatalf("retour du football : le pic de rechargement ne fait pas perdre les personnages réalistes (%v)", f.simple)
+	}
+	// une page qui affiche encore le stade ne compte pas dans les mesures du plateau
+	o := plateau(now.Add(40 * time.Second))
+	for id := 1; id <= 3; id++ {
+		o.Pages[id].Eng, o.Pages[id].FPS = "foot", 10
+	}
+	g.Tick(o)
+	if len(f.simple) != 0 || g.res.Status != "veille" {
+		t.Fatalf("pages encore sur le football : rien à mesurer (appels %v, état %s)", f.simple, g.res.Status)
+	}
+}
+
+func TestPeopleSimplifiedWhenDefinitionAlreadyReduced(t *testing.T) {
+	g, f := newTestAgents()
+	now := time.Now()
+	o := plateau(now)
+	o.Tier = 4 // 720p : niveau trouvé lors d'une séance précédente sur un PC trop juste
+	g.Tick(o)
+	if len(f.simple) != 1 || !f.simple[0] {
+		t.Fatalf("définition déjà réduite : personnages simplifiés sans attendre que l'image saccade (%v)", f.simple)
+	}
+}
+
+func TestSupervisorCatchesDefinitionLoweredFirst(t *testing.T) {
+	g, _ := newTestAgents()
+	now := time.Now()
+	for i := 0; i < 6; i++ {
+		o := plateau(now.Add(time.Duration(i) * 10 * time.Second))
+		o.Tier = 4
+		g.mu.Lock()
+		g.res.lastRun = o.Now
+		g.supervise(o) // l'agent, lui, n'a rien fait
+		g.mu.Unlock()
+	}
+	if g.res.Note > 6 {
+		t.Fatalf("définition réduite avec les personnages réalistes encore là : note %.0f", g.res.Note)
+	}
+}
+
+func TestPeopleImposedRealisticMessage(t *testing.T) {
+	g, _ := newTestAgents()
+	now := time.Now()
+	var o obs
+	for i := 0; i < 5; i++ {
+		o = plateau(now.Add(time.Duration(i) * 2 * time.Second))
+		o.PeopleAuto, o.Score, o.Pages[1].FPS = false, 5, 15
+		g.Tick(o)
+	}
+	if !strings.Contains(g.res.Summary, "imposés dans les Réglages") || strings.Contains(g.res.Summary, "même avec les personnages simplifiés") {
+		t.Fatalf("message quand « Réalistes » est imposé : %s", g.res.Summary)
 	}
 }

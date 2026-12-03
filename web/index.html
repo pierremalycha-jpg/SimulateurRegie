@@ -15,11 +15,13 @@
   <div id="agentsBadge" class="pill" hidden></div>
   <div id="scoreBadge" class="pill" hidden></div>
   <div id="caspar" class="pill">…</div>
+  <div id="clock" class="clock" title="Heure du PC du simulateur">--:--:--</div>
   <button id="btnSettings" class="ghost">Réglages</button>
   <button id="btnLog" class="ghost">Journal</button>
+  <button id="btnHelp" class="ghost" title="Raccourcis clavier et aide-mémoire (touche ?)">?</button>
   <button id="btnQuit" class="ghost danger">Quitter</button>
 </header>
-<div id="banner" class="banner" hidden></div>
+<div id="banner" class="banner" hidden><span id="bannerText"></span><button id="bannerClose" class="ghost small" title="Masquer ce message (il reviendra s'il change)">Masquer</button></div>
 
 <main>
   <section class="left">
@@ -47,6 +49,7 @@
           <label class="check"><input type="checkbox" id="ckAutoDraw"> Nouveau match à chaque remise à zéro (les élèves ne peuvent rien prévoir)</label>
           <label class="check"><input type="checkbox" id="ckHud"> Habillage incrusté sur les 4 caméras (score + chrono)</label>
           <label class="check"><input type="checkbox" id="ckComm"> Commentaires du match (deux commentateurs, selon les actions)</label>
+          <label class="check" title="« Ralenti prêt sur la trois », puis « Le ralenti se termine ». Décocher pour que les élèves surveillent seuls la CAM 3."><input type="checkbox" id="ckScripteReplays"> La scripte annonce les ralentis à voix haute</label>
           <p class="help small" id="commMissing" hidden>Commentaires indisponibles : le dossier « medias\COMMENTAIRE » manque (le copier depuis le zip).</p>
           <p class="help small">Les 4 caméras sont tenues par des cadreurs automatiques : CAM 1 plan large, CAM 2 plan serré sur l'action, CAM 3 ralentis (après les buts, fautes, grosses occasions ; « RALENTI » à l'image), CAM 4 bord terrain et bancs.</p>
         </div>
@@ -63,69 +66,94 @@
           <button data-size="3.4">Large</button><button data-size="1.25">Taille</button><button data-size="0.8">Poitrine</button><button data-size="0.45">Gros plan</button></div>
         <button id="btnReset" class="ghost wide">Replacer les 3 caméras par défaut</button>
         </div>
-        <div class="panel-title" style="margin-top:14px">Contrôle des liaisons</div>
-        <label class="check"><input type="checkbox" id="ckBars"> Mire de barres + 1 kHz sur les 4 sorties</label>
-        <label class="check"><input type="checkbox" id="ckIdent"> Identification des sources à l'image</label>
-        <label class="check"><input type="checkbox" id="ckTest"> Test des sorties : une couleur par flux (CAM 1 rouge, CAM 2 vert, CAM 3 bleu, MÉDIA jaune)</label>
-        <label class="check"><input type="checkbox" id="ckListen"> Écoute du plateau sur ce poste</label>
-        <div class="panel-title" style="margin-top:14px">Fluidité des sorties</div>
-        <div id="score" class="score none"><b id="scoreNum">–</b><span>/10</span><p id="scoreTxt">Fluidité : pas de mesure</p></div>
-        <div class="value" id="renderInfo">—</div>
-        <div class="panel-title" style="margin-top:14px">Agents <span class="hint">notés sur 10 par le superviseur</span></div>
-        <div id="agents" class="agents"></div>
+        <details class="fold" id="foldLinks" open>
+          <summary class="panel-title">Contrôle des liaisons</summary>
+          <label class="check"><input type="checkbox" id="ckBars"> Mire de barres + 1 kHz sur les 4 sorties</label>
+          <label class="check"><input type="checkbox" id="ckIdent"> Identification des sources à l'image</label>
+          <label class="check"><input type="checkbox" id="ckTest"> Test des sorties : une couleur par flux (CAM 1 rouge, CAM 2 vert, CAM 3 bleu, MÉDIA jaune)</label>
+        </details>
+        <details class="fold" id="foldPerf" open>
+          <summary class="panel-title">Fluidité des sorties</summary>
+          <div id="score" class="score none"><b id="scoreNum">–</b><span>/10</span><p id="scoreTxt">Fluidité : pas de mesure</p></div>
+          <div class="value" id="renderInfo">—</div>
+        </details>
+        <details class="fold" id="foldAgents" open>
+          <summary class="panel-title">Agents <span class="hint">notés sur 10 par le superviseur</span></summary>
+          <div id="agents" class="agents"></div>
+        </details>
       </aside>
     </div>
   </section>
 
   <section class="right">
     <div class="transport">
-      <div class="tc"><span id="tc">00:00</span><small id="tcTotal">/ 00:00</small></div>
+      <div class="tc" title="Temps écoulé / durée de l'émission"><span id="tc">00:00</span><small id="tcTotal">/ 00:00</small><small id="tcLeft" class="remain" title="Temps restant avant la fin de l'émission"></small></div>
       <div class="tbtns">
         <button id="btnPlay" class="primary">▶ Lancer l'émission</button>
         <button id="btnStop">■ Remise à zéro</button>
       </div>
-      <div id="bar" class="bar"><div id="barSegs"></div><div id="barPos"></div></div>
+      <div id="bar" class="bar" title="Cliquer pour reprendre au début d'une séquence"><div id="barSegs"></div><div id="barDone"></div><div id="barPos"></div></div>
+      <div id="cd" class="cd idle" role="timer" aria-live="off"><span id="cdLabel">Prêt</span><b id="cdTime"></b></div>
       <div class="now">
         <div id="nowWho" class="who">Plateau en attente</div>
         <div id="nowText" class="text">Les caméras tournent : vous pouvez régler le plateau et vérifier vos sources.</div>
-        <div id="nextMedia" class="next"></div>
         <div id="nowComm" class="comm"></div>
+      </div>
+      <div class="poste">
+        <span class="lbl" title="Ce qui sort par la sortie son de cet ordinateur (haut-parleurs ou casque), jamais par les sorties SDI">Son sur ce poste</span>
+        <label class="check" title="Une voix annonce les décomptes : « Reportage dans trente secondes… cinq, quatre, trois, deux, un, top ! ». Elle sort uniquement par cet ordinateur, jamais dans le SDI (touche S)."><input type="checkbox" id="ckScripte"> Scripte <span class="hint">décomptes à voix haute</span></label>
+        <input id="scripteVol" type="range" min="0" max="100" step="5" title="Volume de la scripte" aria-label="Volume de la scripte">
+        <button id="btnScripteTest" class="small" title="Fait dire une phrase d'essai à la scripte">Tester</button>
+        <label class="check" title="Fait entendre sur cet ordinateur les voix du plateau, les médias et le stade (touche E). Sans CasparCG, c'est le seul moyen d'avoir le son."><input type="checkbox" id="ckListen"> Écoute du programme</label>
+        <div id="scripteSays" class="says" aria-live="polite"></div>
       </div>
     </div>
 
     <div class="conducteur">
-      <div class="panel-title">Conducteur <span class="hint">Cliquer une ligne pour reprendre à cet endroit.</span>
+      <div class="panel-title">Conducteur <span class="hint">Cliquer une séquence pour reprendre à cet endroit (ou touches ← →).</span>
         <button id="btnPrint" class="ghost small">Imprimer</button></div>
       <div id="cond" class="cond"></div>
     </div>
 
-    <div class="mediaplayer" id="mediaPanel">
-      <div class="panel-title">Lecteur média (sortie 4) <span class="hint">Lancement manuel hors conducteur.</span></div>
+    <details class="mediaplayer fold" id="mediaPanel" open>
+      <summary class="panel-title">Lecteur média (sortie 4) <span class="hint">Lancement manuel hors conducteur.</span></summary>
       <div id="clips" class="clips"></div>
-    </div>
+    </details>
   </section>
 </main>
 
 <dialog id="dlgSettings">
   <form method="dialog">
     <h2>Réglages</h2>
-    <label class="row">Dossier de CasparCG <input id="sCaspar" type="text" placeholder="automatique (sous-dossier « casparcg »)"></label>
-    <div class="grid4" id="sOutputs"></div>
-    <p class="help">Choisissez le connecteur de la carte pour chaque flux (DeckLink Duo 2 : les périphériques 1, 2, 3, 4 sortent sur les connecteurs SDI 1, 3, 2, 4).
-      La carte n'est jamais reconfigurée par le simulateur. « Identification des sources » permet de vérifier quel flux sort où.</p>
-    <p class="help" id="sDevices"></p>
-    <label class="row">Format vidéo <select id="sMode"><option>1080i5000</option><option>1080p2500</option><option>1080p5000</option><option>720p5000</option></select></label>
-    <label class="check"><input type="checkbox" id="sEmbedded"> Son embarqué dans le SDI</label>
-    <label class="row">Voix du plateau <select id="sVoice"><option value="media">Sur la sortie MÉDIA, avec le son des médias (un seul désembarqueur)</option><option value="cams">Sur les 3 caméras (médias sur la sortie MÉDIA)</option><option value="cam1">Sur la CAM 1 seulement (médias sur la sortie MÉDIA)</option></select></label>
-    <label class="check"><input type="checkbox" id="sSysAudio"> Son également sur la sortie audio de Windows</label>
-    <label class="check"><input type="checkbox" id="sScreen"> Fenêtres d'aperçu CasparCG (test sans carte SDI)</label>
-    <label class="row">Qualité du rendu 3D <select id="sQuality"><option value="auto">Automatique — 25 images/s régulières, allégé si le PC ne suit pas (conseillé)</option><option value="high">50 images/s, contours lissés (PC puissant)</option><option value="medium">50 images/s (PC puissant)</option><option value="low">25 images/s, sans lissage</option><option value="minimal">25 images/s en 540p (PC très modeste)</option></select></label>
-    <label class="row">Tampon de sortie SDI (images) <input id="sBuffer" type="number" min="2" max="25" step="1"> <span class="help" style="margin:0">plus grand = plus fluide, mais plus de retard</span></label>
-    <label class="row">Moteur graphique de CasparCG <select id="sAngle"><option value="">Automatique</option><option value="d3d11">Direct3D 11</option></select></label>
-    <label class="row">Avance du son (ms) <input id="sLead" type="number" min="-200" max="400" step="10"></label>
+    <fieldset><legend>Sorties SDI</legend>
+      <div class="grid4" id="sOutputs"></div>
+      <p class="help">Choisissez le connecteur de la carte pour chaque flux (DeckLink Duo 2 : les périphériques 1, 2, 3, 4 sortent sur les connecteurs SDI 1, 3, 2, 4).
+        La carte n'est jamais reconfigurée par le simulateur. « Identification des sources » permet de vérifier quel flux sort où.</p>
+      <p class="help" id="sDevices"></p>
+      <label class="row"><span>Format vidéo</span> <select id="sMode"><option>1080i5000</option><option>1080p2500</option><option>1080p5000</option><option>720p5000</option></select></label>
+      <label class="row"><span>Tampon de sortie (images)</span> <input id="sBuffer" type="number" min="2" max="25" step="1"> <span class="help">plus grand = plus fluide, mais plus de retard</span></label>
+    </fieldset>
+    <fieldset><legend>Son</legend>
+      <label class="row"><span>Voix du plateau</span> <select id="sVoice"><option value="media">Sur la sortie MÉDIA, avec le son des médias (un seul désembarqueur)</option><option value="cams">Sur les 3 caméras (médias sur la sortie MÉDIA)</option><option value="cam1">Sur la CAM 1 seulement (médias sur la sortie MÉDIA)</option></select></label>
+      <label class="check"><input type="checkbox" id="sEmbedded"> Son embarqué dans le SDI</label>
+      <label class="check"><input type="checkbox" id="sSysAudio"> Son du programme également sur la sortie audio de Windows</label>
+      <label class="row"><span>Avance du son (ms)</span> <input id="sLead" type="number" min="-200" max="400" step="10"> <span class="help">synchronisme des lèvres</span></label>
+      <p class="help">La scripte (décomptes à voix haute) se règle sur l'écran principal, ligne « Son sur ce poste » : elle ne sort que par cet ordinateur.</p>
+    </fieldset>
+    <fieldset><legend>Image</legend>
+      <label class="row"><span>Qualité du rendu 3D</span> <select id="sQuality"><option value="auto">Automatique — 25 images/s régulières, allégé si le PC ne suit pas (conseillé)</option><option value="high">50 images/s, contours lissés (PC puissant)</option><option value="medium">50 images/s (PC puissant)</option><option value="low">25 images/s, sans lissage</option><option value="minimal">25 images/s en 540p (PC très modeste)</option></select></label>
+      <label class="row"><span>Personnages du plateau</span> <select id="sPeople"><option value="auto">Automatique — réalistes, simplifiés si le PC ne suit pas (conseillé)</option><option value="real">Réalistes, toujours</option><option value="simple">Simplifiés (dessin stylisé, le plus léger)</option></select></label>
+      <label class="row"><span>Moteur graphique de CasparCG</span> <select id="sAngle"><option value="">Automatique</option><option value="d3d11">Direct3D 11</option></select></label>
+    </fieldset>
+    <fieldset><legend>CasparCG</legend>
+      <label class="row"><span>Dossier de CasparCG</span> <input id="sCaspar" type="text" placeholder="automatique (sous-dossier « casparcg »)"></label>
+      <label class="check"><input type="checkbox" id="sScreen"> Fenêtres d'aperçu CasparCG (test sans carte SDI)</label>
+    </fieldset>
+    <p id="sError" class="err" role="alert" hidden></p>
     <menu>
+      <span class="help grow">Enregistrer relance CasparCG : les sorties SDI se coupent quelques secondes.</span>
       <button value="cancel" class="ghost">Annuler</button>
-      <button id="sSave" value="ok" class="primary">Enregistrer et relancer CasparCG</button>
+      <button id="sSave" type="button" class="primary">Enregistrer et relancer CasparCG</button>
     </menu>
   </form>
 </dialog>
@@ -134,10 +162,37 @@
   <form method="dialog">
     <h2>Journal</h2>
     <pre id="logText"></pre>
-    <menu><button id="logRefresh" type="button" class="ghost">Actualiser</button><button id="btnDiag" type="button" class="ghost" title="Ouvre la fenêtre de diagnostic de CasparCG : images en retard ou perdues sur chaque sortie">Diagnostic CasparCG</button><button id="btnRestart" type="button">Relancer CasparCG</button><button value="ok" class="primary">Fermer</button></menu>
+    <menu><button id="logRefresh" type="button" class="ghost">Actualiser</button><button id="logCopy" type="button" class="ghost" title="Copie le journal dans le presse-papiers">Copier</button><button id="btnReport" type="button" class="ghost" title="Un seul fichier zip avec le journal, les réglages et les mesures (performance.csv, agents.csv) : à copier sur la clé USB pour l'assistance">Enregistrer un rapport (zip)</button><span class="grow"></span><button id="btnDiag" type="button" class="ghost" title="Ouvre la fenêtre de diagnostic de CasparCG : images en retard ou perdues sur chaque sortie">Diagnostic CasparCG</button><button id="btnRestart" type="button">Relancer CasparCG</button><button value="ok" class="primary">Fermer</button></menu>
   </form>
 </dialog>
 
+<dialog id="dlgHelp">
+  <form method="dialog">
+    <h2>Aide-mémoire</h2>
+    <table class="keys">
+      <tr><td><kbd>Espace</kbd></td><td>Lancer l'émission / pause / reprendre</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Reprendre au début de la séquence précédente / suivante du conducteur</td></tr>
+      <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Sélectionner une caméra (touches du haut du clavier, sans Maj, ou pavé numérique)</td></tr>
+      <tr><td><kbd>S</kbd></td><td>Couper / remettre la scripte (décomptes à voix haute, sur cet ordinateur seulement)</td></tr>
+      <tr><td><kbd>E</kbd></td><td>Écoute du programme sur cet ordinateur</td></tr>
+      <tr><td><kbd>J</kbd></td><td>Ouvrir le Journal</td></tr>
+      <tr><td><kbd>?</kbd></td><td>Cette aide</td></tr>
+    </table>
+    <p class="help">La remise à zéro et « Quitter » n'ont volontairement pas de raccourci. Une confirmation est demandée quand l'émission est en cours.</p>
+    <p class="help">Le bandeau coloré sous la barre de temps est le décompte : bleu = à venir, orange = moins de 10 secondes, rouge = moins de 5 secondes. La scripte dit la même chose à voix haute.</p>
+    <p class="help" id="helpVersion"></p>
+    <menu><button value="ok" class="primary">Fermer</button></menu>
+  </form>
+</dialog>
+
+<dialog id="dlgConfirm">
+  <form method="dialog">
+    <p id="confirmText"></p>
+    <menu><button value="cancel" class="ghost" id="confirmNo">Annuler</button><button value="ok" class="primary" id="confirmYes">Confirmer</button></menu>
+  </form>
+</dialog>
+
+<div id="toasts" class="toasts" aria-live="polite" popover="manual"></div>
 <div id="printArea"></div>
 <script src="dist/ui.js"></script>
 </body>

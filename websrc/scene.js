@@ -13,6 +13,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshGouraudMaterial } from 'three/examples/jsm/materials/MeshGouraudMaterial.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { Avatar } from './avatar.js';
 
 export const SENSOR_H = 5.39; // capteur 2/3" (mm) : hauteur utile en 16/9
 export const SENSOR_W = 9.59;
@@ -129,12 +132,13 @@ class Person {
     mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.07, 24), dark, f, 0, 0.47, -0.02);
     mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.44, 12), chrome, f, 0, 0.23, -0.02);
     mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 24), chrome, f, 0, 0.02, -0.02);
-    mesh(new THREE.BoxGeometry(0.42, 0.5, 0.06), dark, f, 0, 0.82, -0.26).rotation.x = -0.12;
+    mesh(new RoundedBoxGeometry(0.44, 0.52, 0.07, 3, 0.03), dark, f, 0, 0.82, -0.26).rotation.x = -0.12;
     const trouser = std(look.trouser, { roughness: 0.85 });
+    const legs = this.legs = new THREE.Group(); f.add(legs); // masquées quand le personnage réaliste (qui a ses jambes) est affiché
     for (const s of [-1, 1]) {
-      mesh(new THREE.CapsuleGeometry(0.075, 0.34, 4, 10), trouser, f, s * 0.1, 0.55, 0.2).rotation.x = Math.PI / 2;
-      mesh(new THREE.CapsuleGeometry(0.06, 0.36, 4, 10), trouser, f, s * 0.1, 0.27, 0.42);
-      mesh(new THREE.BoxGeometry(0.09, 0.06, 0.24), dark, f, s * 0.1, 0.03, 0.48);
+      mesh(new THREE.CapsuleGeometry(0.075, 0.34, 4, 10), trouser, legs, s * 0.1, 0.55, 0.2).rotation.x = Math.PI / 2;
+      mesh(new THREE.CapsuleGeometry(0.06, 0.36, 4, 10), trouser, legs, s * 0.1, 0.27, 0.42);
+      mesh(new THREE.BoxGeometry(0.09, 0.06, 0.24), dark, legs, s * 0.1, 0.03, 0.48);
     }
     // Silhouette invisible au repos : elle ne sert qu'à projeter l'ombre du personnage dans le décor précalculé.
     const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -274,15 +278,44 @@ class Person {
 }
 
 // ---------- décor ----------
+// Tout ce qui suit n'est dessiné qu'au précalcul (une fois par caméra) : matières brillantes, reflets, halos,
+// faisceaux et détails ne coûtent rien à chaque image.
+// source lumineuse : couleur poussée au-delà de 1, pour qu'elle produise un halo
+const lit = (hex, k = 2.4, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), ...o });
+
 function buildSet(scene, showName) {
   const g = new THREE.Group(); scene.add(g);
-  // sol
-  const floor = mesh(new THREE.PlaneGeometry(40, 40), std(0x12141b, { roughness: 0.32, metalness: 0.2 }), g); floor.rotation.x = -Math.PI / 2; floor.castShadow = false;
-  // praticable rond
+  // noDepth : couches lumineuses ou d'ombre qui ne doivent rien masquer (absentes de la profondeur du décor) ;
+  // soft : celles qui ne sont dessinées qu'avec la version soignée (lueurs, faisceaux : grandes surfaces à mélanger),
+  // pour que la version rapide, refaite pendant qu'on déplace une caméra, reste légère
+  const noDepth = [], soft = [];
+  // couche posée à plat (ombre de contact, lueur) : mélangée au sol, sans profondeur
+  const decal = (tex, w, d, x, y, z, o = {}) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, ...o }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); g.add(m); noDepth.push(m); if (o.blending === THREE.AdditiveBlending) soft.push(m); return m;
+  };
+  const blob = (rgb, a0) => canvasTex(256, 256, (c, w, h) => { // tache ronde qui s'efface vers le bord
+    const rg = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); rg.addColorStop(0, `rgba(${rgb},${a0})`); rg.addColorStop(0.55, `rgba(${rgb},${a0 * 0.45})`); rg.addColorStop(1, `rgba(${rgb},0)`);
+    c.fillStyle = rg; c.fillRect(0, 0, w, h);
+  });
+
+  // sol ciré
+  const floor = mesh(new THREE.PlaneGeometry(40, 40), std(0x0b0d13, { roughness: 0.3, metalness: 0.35 }), g); floor.rotation.x = -Math.PI / 2; floor.castShadow = false;
+  // praticable rond : dessus satiné à anneaux concentriques
   const R = STAGE.riserR;
-  mesh(new THREE.CylinderGeometry(R, R, 0.14, 72), std(0x23262f, { roughness: 0.38, metalness: 0.25 }), g, 0, 0.07, 0).castShadow = false;
-  const ring = mesh(new THREE.TorusGeometry(R + 0.01, 0.025, 8, 96), new THREE.MeshBasicMaterial({ color: 0x4fd6ff }), g, 0, 0.1, 0); ring.rotation.x = Math.PI / 2; ring.castShadow = false;
-  const inner = mesh(new THREE.RingGeometry(R - 0.5, R - 0.44, 96), new THREE.MeshBasicMaterial({ color: 0x8a5cff }), g, 0, 0.142, 0); inner.rotation.x = -Math.PI / 2; inner.castShadow = false;
+  mesh(new THREE.CylinderGeometry(R, R, 0.14, 96), std(0x15171d, { roughness: 0.4, metalness: 0.3 }), g, 0, 0.07, 0).castShadow = false;
+  const riserTex = canvasTex(1024, 1024, (c, w, h) => {
+    const rg = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); rg.addColorStop(0, '#2c303c'); rg.addColorStop(0.7, '#20232d'); rg.addColorStop(1, '#14161c');
+    c.fillStyle = rg; c.fillRect(0, 0, w, h);
+    for (let i = 1; i <= 11; i++) { c.strokeStyle = `rgba(255,255,255,${i % 3 === 0 ? 0.09 : 0.035})`; c.lineWidth = i % 3 === 0 ? 3 : 1.5; c.beginPath(); c.arc(w / 2, h / 2, i * w / 24, 0, 7); c.stroke(); }
+    c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 26; c.beginPath(); c.arc(w / 2, h / 2, w * 0.455, 0, 7); c.stroke(); // bande sombre avant le bord lumineux
+    for (let i = 0; i < 5000; i++) { c.fillStyle = `rgba(255,255,255,${hash(i) * 0.035})`; c.fillRect(hash(i + 0.3) * w, hash(i + 0.7) * h, 2, 2); } // grain très léger
+  });
+  const top = mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshStandardMaterial({ map: riserTex, roughness: 0.34, metalness: 0.3 }), g, 0, 0.1405, 0); top.rotation.x = -Math.PI / 2; top.castShadow = false;
+  const ring = mesh(new THREE.TorusGeometry(R + 0.01, 0.025, 8, 128), lit(0x4fd6ff, 2.2), g, 0, 0.1, 0); ring.rotation.x = Math.PI / 2; ring.castShadow = false;
+  const inner = mesh(new THREE.RingGeometry(R - 0.5, R - 0.44, 128), lit(0x8a5cff, 1.7), g, 0, 0.142, 0); inner.rotation.x = -Math.PI / 2; inner.castShadow = false;
+  // reflets (version soignée du décor seulement) : le sol, et le dessus du praticable
+  const reflectors = [mirror(new THREE.PlaneGeometry(40, 40), 0.002, 0.42, g), mirror(new THREE.CircleGeometry(R - 0.01, 96), 0.1415, 0.34, g)];
 
   // mur de fond courbe avec dégradé lumineux
   const wallTex = canvasTex(2048, 512, (c, w, h) => {
@@ -294,66 +327,126 @@ function buildSet(scene, showName) {
       const rg = c.createRadialGradient(0, 0, 4, 0, 0, h * 0.92); rg.addColorStop(0, `rgba(${col},0.95)`); rg.addColorStop(0.45, `rgba(${col},0.4)`); rg.addColorStop(1, `rgba(${col},0)`);
       c.fillStyle = rg; c.fillRect(-w, -h, 2 * w, h); c.restore();
     }
-    c.fillStyle = 'rgba(0,0,0,0.35)'; for (let x = 0; x < w; x += 79) c.fillRect(x, 0, 5, h);
+    c.fillStyle = 'rgba(0,0,0,0.35)'; for (let x = 0; x < w; x += 79) c.fillRect(x, 0, 5, h);       // joints des panneaux
+    c.fillStyle = 'rgba(255,255,255,0.035)'; for (let x = 6; x < w; x += 79) c.fillRect(x, 0, 2, h); // arête éclairée de chaque panneau
+    c.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = 0; y < h; y += 128) c.fillRect(0, y, w, 2);
   });
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 5, 72, 1, true, Math.PI * 0.5 + 0.35, Math.PI - 0.7),
-    new THREE.MeshStandardMaterial({ color: 0x0a0c14, emissive: 0xffffff, emissiveMap: wallTex, emissiveIntensity: 0.85, roughness: 0.9, side: THREE.BackSide }));
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 5, 96, 1, true, Math.PI * 0.5 + 0.35, Math.PI - 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x0a0c14, emissive: 0xffffff, emissiveMap: wallTex, emissiveIntensity: 0.95, roughness: 0.9, side: THREE.BackSide }));
   wall.position.set(0, 2.5, 2.2); wall.receiveShadow = true; g.add(wall);
 
-  // colonnes lumineuses
-  const stripA = new THREE.MeshBasicMaterial({ color: 0x66d9ff }), stripB = new THREE.MeshBasicMaterial({ color: 0xb48cff });
+  // colonnes lumineuses (arêtes adoucies)
   [-4.6, -3.3, 3.3, 4.6].forEach((x, i) => {
     const z = -3.1 + Math.abs(x) * 0.28;
-    mesh(new THREE.BoxGeometry(0.34, 3.6, 0.2), std(0x191c26, { roughness: 0.5, metalness: 0.4 }), g, x, 1.8, z);
-    mesh(new THREE.BoxGeometry(0.07, 3.3, 0.02), i % 2 ? stripA : stripB, g, x, 1.85, z + 0.111).castShadow = false;
+    mesh(new RoundedBoxGeometry(0.34, 3.6, 0.2, 3, 0.03), std(0x191c26, { roughness: 0.35, metalness: 0.55 }), g, x, 1.8, z);
+    mesh(new THREE.BoxGeometry(0.07, 3.3, 0.02), lit(i % 2 ? 0x66d9ff : 0xb48cff, 2.1), g, x, 1.85, z + 0.103).castShadow = false;
+    decal(blob(i % 2 ? '70,190,255' : '170,120,255', 0.5), 1.5, 1.5, x, 0.004, z + 0.35, { blending: THREE.AdditiveBlending }); // lueur au pied
   });
 
-  // grand écran central
-  const screenTex = canvasTex(1536, 864, (c, w, h) => {
-    const gr = c.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#0b1030'); gr.addColorStop(0.5, '#27207a'); gr.addColorStop(1, '#0a2a5c');
+  // grand écran central : fond de nébuleuse, titre lumineux, repères de cadre
+  const screenTex = canvasTex(1920, 1080, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#050a26'); gr.addColorStop(0.5, '#1c1766'); gr.addColorStop(1, '#062650');
     c.fillStyle = gr; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 260; i++) { const x = hash(i) * w, y = hash(i + 500) * h, r = hash(i + 900) * 1.9 + 0.3; c.fillStyle = `rgba(255,255,255,${0.25 + hash(i + 77) * 0.6})`; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
-    c.strokeStyle = 'rgba(120,210,255,0.9)'; c.lineWidth = 10; c.strokeRect(w * 0.2, h * 0.27, w * 0.6, h * 0.46);
-    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = '800 150px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillText(showName, w / 2, h * 0.47);
-    c.font = '500 46px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillStyle = 'rgba(190,225,255,0.95)'; c.fillText('LE MAGAZINE DES DÉCOUVERTES', w / 2, h * 0.64);
+    const cols = ['95,70,230', '45,125,255', '205,75,205', '45,190,225'];
+    for (let i = 0; i < 16; i++) { // nuages colorés
+      const x = hash(i + 3) * w, y = hash(i + 40) * h, r = (0.16 + hash(i + 80) * 0.3) * w;
+      const rg = c.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(${cols[i % 4]},0.3)`); rg.addColorStop(1, `rgba(${cols[i % 4]},0)`);
+      c.fillStyle = rg; c.fillRect(0, 0, w, h);
+    }
+    for (let i = 0; i < 420; i++) { const x = hash(i) * w, y = hash(i + 500) * h, r = hash(i + 900) * 1.8 + 0.3; c.fillStyle = `rgba(255,255,255,${0.25 + hash(i + 77) * 0.6})`; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+    for (let i = 0; i < 9; i++) { // quelques étoiles brillantes
+      const x = hash(i + 7.7) * w, y = hash(i + 61.3) * h, rg = c.createRadialGradient(x, y, 0, x, y, 16); rg.addColorStop(0, 'rgba(255,255,255,0.95)'); rg.addColorStop(0.2, 'rgba(190,220,255,0.5)'); rg.addColorStop(1, 'rgba(190,220,255,0)');
+      c.fillStyle = rg; c.fillRect(x - 16, y - 16, 32, 32);
+    }
+    // repères de cadre (quatre angles) autour du titre
+    const x0 = w * 0.19, y0 = h * 0.25, x1 = w * 0.81, y1 = h * 0.75, k = 70;
+    c.strokeStyle = 'rgba(130,215,255,0.95)'; c.lineWidth = 9; c.lineCap = 'square'; c.shadowColor = 'rgba(90,190,255,0.9)'; c.shadowBlur = 26;
+    for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { c.beginPath(); c.moveTo(x + dx * k, y); c.lineTo(x, y); c.lineTo(x, y + dy * k); c.stroke(); }
+    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(120,200,255,0.85)'; c.shadowBlur = 38;
+    c.font = '800 178px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillText(showName, w / 2, h * 0.47);
+    c.shadowBlur = 0; c.font = '500 54px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; c.fillStyle = 'rgba(200,230,255,0.96)'; c.fillText('LE MAGAZINE DES DÉCOUVERTES', w / 2, h * 0.635);
   });
-  mesh(new THREE.BoxGeometry(4.3, 2.5, 0.12), std(0x0c0d12, { roughness: 0.4, metalness: 0.5 }), g, 0, 2.05, -2.85);
-  const scr = mesh(new THREE.PlaneGeometry(4.1, 2.3), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false, color: 0xb8b8b8 }), g, 0, 2.05, -2.785); scr.castShadow = false;
-  mesh(new THREE.BoxGeometry(0.5, 0.8, 0.3), std(0x15171d, { metalness: 0.4, roughness: 0.5 }), g, 0, 0.4, -2.85);
+  mesh(new RoundedBoxGeometry(4.34, 2.54, 0.12, 3, 0.035), std(0x0c0d12, { roughness: 0.3, metalness: 0.6 }), g, 0, 2.05, -2.85);
+  const scr = mesh(new THREE.PlaneGeometry(4.14, 2.34), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false, color: 0xc4c4c4 }), g, 0, 2.05, -2.785); scr.castShadow = false;
+  mesh(new THREE.BoxGeometry(0.5, 0.8, 0.3), std(0x15171d, { metalness: 0.5, roughness: 0.4 }), g, 0, 0.4, -2.85);
 
-  // table
-  const D = STAGE.desk;
-  const zc = D.z;
-  mesh(new THREE.BoxGeometry(D.w, 0.05, D.d), std(0xe9e6df, { roughness: 0.35 }), g, 0, D.h, zc);
-  mesh(new THREE.BoxGeometry(D.w - 0.2, D.h - 0.14, 0.06), std(0x1b2440, { roughness: 0.45, metalness: 0.3 }), g, 0, (D.h + 0.14) / 2 - 0.02, zc + D.d / 2 - 0.1);
-  mesh(new THREE.BoxGeometry(D.w - 0.5, 0.045, 0.012), new THREE.MeshBasicMaterial({ color: 0x66d9ff }), g, 0, 0.5, zc + D.d / 2 - 0.066).castShadow = false;
-  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.06, D.h - 0.14, D.d - 0.25), std(0x1b2440, { roughness: 0.45, metalness: 0.3 }), g, s * (D.w / 2 - 0.13), (D.h + 0.14) / 2 - 0.02, zc);
+  // table : plateau clair verni posé sur un bandeau sombre, façade laquée avec le titre rétroéclairé
+  const D = STAGE.desk, zc = D.z, zf = zc + D.d / 2 - 0.1; // zf : plan de la façade
+  mesh(new RoundedBoxGeometry(D.w, 0.05, D.d, 4, 0.018), new THREE.MeshPhysicalMaterial({ color: 0xe9e6df, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.25 }), g, 0, D.h, zc);
+  mesh(new THREE.BoxGeometry(D.w - 0.1, 0.035, D.d - 0.08), std(0x10131c, { roughness: 0.4, metalness: 0.4 }), g, 0, D.h - 0.042, zc).castShadow = false;
+  const frontTex = canvasTex(1024, 256, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2a3a6a'); gr.addColorStop(0.5, '#1b2440'); gr.addColorStop(1, '#10162a');
+    c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(255,255,255,0.03)'; c.lineWidth = 2; for (let x = -h; x < w; x += 22) { c.beginPath(); c.moveTo(x, h); c.lineTo(x + h, 0); c.stroke(); } // fines hachures
+  });
+  const panel = new THREE.MeshStandardMaterial({ map: frontTex, roughness: 0.28, metalness: 0.45 });
+  mesh(new THREE.BoxGeometry(D.w - 0.2, D.h - 0.14, 0.06), panel, g, 0, (D.h + 0.14) / 2 - 0.02, zf);
+  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.06, D.h - 0.14, D.d - 0.25), std(0x1b2440, { roughness: 0.3, metalness: 0.45 }), g, s * (D.w / 2 - 0.13), (D.h + 0.14) / 2 - 0.02, zc);
+  const logoTex = canvasTex(1024, 160, (c, w, h) => {
+    c.clearRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 96px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+    c.shadowColor = 'rgba(100,210,255,1)'; c.shadowBlur = 22; c.fillStyle = '#ffffff';
+    const txt = showName.split('').join(' '); c.fillText(txt, w / 2, h / 2 + 4); c.fillText(txt, w / 2, h / 2 + 4);
+  });
+  const logo = mesh(new THREE.PlaneGeometry(1.5, 0.234), new THREE.MeshBasicMaterial({ map: logoTex, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(0xffffff).multiplyScalar(1.5) }), g, 0, 0.47, zf + 0.0315);
+  logo.castShadow = false; noDepth.push(logo);
+  // filets lumineux : sous le plateau et au pied de la façade
+  mesh(new THREE.BoxGeometry(D.w - 0.28, 0.016, 0.012), lit(0x66d9ff, 2.6), g, 0, D.h - 0.068, zf + 0.034).castShadow = false;
+  mesh(new THREE.BoxGeometry(D.w - 0.5, 0.03, 0.012), lit(0x66d9ff, 2.2), g, 0, 0.2, zf + 0.034).castShadow = false;
+  decal(blob('70,200,255', 0.32), D.w + 0.4, 1.5, 0, 0.143, zf + 0.55, { blending: THREE.AdditiveBlending });   // lueur du filet sur le praticable
+  decal(blob('0,0,0', 0.75), D.w + 0.9, D.d + 1.2, 0, 0.1425, zc - 0.05);                                        // ombre de contact sous la table
   // accessoires
-  const mugM = std(0xf2f2f2, { roughness: 0.3 });
+  const mugM = new THREE.MeshPhysicalMaterial({ color: 0xf2f2f2, roughness: 0.25, clearcoat: 0.5 });
   for (const s of [-1, 1]) {
-    mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.09, 16), mugM, g, s * 1.25, D.h + 0.07, zc + 0.05);
+    mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.09, 24), mugM, g, s * 1.25, D.h + 0.07, zc + 0.05);
+    const handle = mesh(new THREE.TorusGeometry(0.026, 0.007, 8, 18, Math.PI), mugM, g, s * 1.25 + s * 0.04, D.h + 0.07, zc + 0.05); handle.rotation.z = -s * Math.PI / 2;
     const cards = mesh(new THREE.BoxGeometry(0.2, 0.012, 0.14), std(0xfafafa, { roughness: 0.8 }), g, s * 0.6, D.h + 0.032, zc + 0.1); cards.rotation.y = -s * 0.5;
   }
-  const book = mesh(new THREE.BoxGeometry(0.16, 0.03, 0.22), std(0x1f3b8a, { roughness: 0.6 }), g, 0.12, D.h + 0.04, zc + 0.08); book.rotation.y = 0.3;
+  const book = mesh(new RoundedBoxGeometry(0.16, 0.03, 0.22, 2, 0.006), std(0x1f3b8a, { roughness: 0.5 }), g, 0.12, D.h + 0.04, zc + 0.08); book.rotation.y = 0.3;
 
-  // plantes
+  // plantes : pot clair et longues feuilles en éventail
+  const Z = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
+  // les 38 feuilles d'une plante sont fondues en un seul maillage (couleur par sommet) : une commande de dessin au lieu de 38
+  const leafGeo = new THREE.SphereGeometry(1, 7, 4), greens = [0x2f7d4f, 0x3c9a5f, 0x256b42, 0x4aa868].map((c) => new THREE.Color(c));
+  const leafMat = std(0xffffff, { roughness: 0.55, vertexColors: true }), M = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
   for (const s of [-1, 1]) {
-    const p = new THREE.Group(); p.position.set(s * 3.7, 0, -2.3); p.scale.setScalar(0.9); g.add(p);
-    mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.4, 16), std(0xd9d4cc, { roughness: 0.6 }), p, 0, 0.2, 0);
-    for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.1 + hash(i + s) * 0.16;
-      const leaf = mesh(new THREE.IcosahedronGeometry(0.17 + hash(i * 3 + s) * 0.1, 0), std(i % 2 ? 0x2f7d4f : 0x3c9a5f, { roughness: 0.8, flatShading: true }), p, Math.cos(a) * r, 0.55 + i * 0.075, Math.sin(a) * r); leaf.scale.y = 1.5; }
+    const p = new THREE.Group(); p.position.set(s * 3.7, 0, -2.3); g.add(p);
+    mesh(new THREE.CylinderGeometry(0.21, 0.16, 0.44, 28), std(0xd9d4cc, { roughness: 0.45 }), p, 0, 0.22, 0);
+    mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.02, 28), std(0x2a2019, { roughness: 0.95 }), p, 0, 0.435, 0);
+    const leaves = [];
+    for (let i = 0; i < 38; i++) {
+      const a = i * 2.39996 + s, tilt = 0.12 + hash(i * 1.7 + s) * 1.0, len = 0.3 + hash(i * 3.1 + s) * 0.42;
+      dir.set(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
+      pos.set(dir.x * len * 0.5, 0.44 + dir.y * len * 0.5, dir.z * len * 0.5); scl.set(0.04 + hash(i + 9) * 0.02, 0.007, len * 0.5);
+      const lg = leafGeo.clone().applyMatrix4(M.compose(pos, q.setFromUnitVectors(Z, dir), scl)), n = lg.attributes.position.count, col = new Float32Array(n * 3), c = greens[i % 4];
+      for (let k = 0; k < n; k++) { col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; }
+      lg.setAttribute('color', new THREE.BufferAttribute(col, 3)); leaves.push(lg);
+    }
+    mesh(mergeGeometries(leaves), leafMat, p);
+    decal(blob('0,0,0', 0.6), 1.0, 1.0, s * 3.7, 0.004, -2.3);
   }
 
-  // gril et projecteurs
+  // gril et projecteurs, avec leurs faisceaux dans la brume du plateau
   const metal = std(0x2a2d35, { metalness: 0.7, roughness: 0.4 });
   for (const z of [-1.5, 2.2]) mesh(new THREE.BoxGeometry(11, 0.09, 0.09), metal, g, 0, 4.6, z).castShadow = false;
   for (const x of [-4, 0, 4]) mesh(new THREE.BoxGeometry(0.09, 0.09, 5), metal, g, x, 4.6, 0.35).castShadow = false;
+  // Faisceau : lumière ajoutée, forte près du projecteur puis qui s'efface ; elle s'éteint aussi là où le regard
+  // rase le bord du cône, ce qui donne un faisceau diffus et non un triangle aux bords nets.
+  const beamMat = (hex, k) => new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(hex).multiplyScalar(k) } }, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 color; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float face = abs(dot(normalize(vN), normalize(vV))); float along = pow(vUv.y, 2.2); gl_FragColor = vec4(color * along * face * face * face, 1.0); }',
+  });
+  const apex = new THREE.Vector3(), aim = new THREE.Vector3();
   [[-3, 2.2], [-1, 2.2], [1, 2.2], [3, 2.2], [-2.5, -1.5], [2.5, -1.5], [0, -1.5]].forEach(([x, z], i) => {
     const b = mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.3, 14), metal, g, x, 4.33, z); b.rotation.x = z > 0 ? -0.7 : 0.7; b.castShadow = false;
-    const l = mesh(new THREE.CircleGeometry(0.1, 14), new THREE.MeshBasicMaterial({ color: i > 3 ? 0x9fb8ff : 0xfff1d6 }), g, x, 4.22, z + (z > 0 ? -0.1 : 0.1)); l.rotation.x = z > 0 ? Math.PI / 2 + 0.87 : Math.PI / 2 - 0.87; l.castShadow = false;
+    const l = mesh(new THREE.CircleGeometry(0.1, 14), lit(i > 3 ? 0x9fb8ff : 0xfff1d6, 3), g, x, 4.22, z + (z > 0 ? -0.1 : 0.1)); l.rotation.x = z > 0 ? Math.PI / 2 + 0.87 : Math.PI / 2 - 0.87; l.castShadow = false;
+    // faisceau : cône ouvert, la pointe au projecteur, dirigé vers la table
+    apex.set(x, 4.2, z + (z > 0 ? -0.1 : 0.1)); aim.set(x * 0.3, 0.6, z > 0 ? 0.6 : -0.4);
+    const L = apex.distanceTo(aim), cone = new THREE.Mesh(new THREE.ConeGeometry(0.6, L, 40, 1, true), beamMat(i > 3 ? 0x9fb8ff : 0xfff1d6, i > 3 ? 0.22 : 0.16));
+    cone.position.copy(apex).add(aim).multiplyScalar(0.5); cone.quaternion.setFromUnitVectors(UP, apex.clone().sub(aim).normalize());
+    g.add(cone); noDepth.push(cone); soft.push(cone);
   });
-  return g;
+  return { g, reflectors, noDepth, soft };
 }
 
 function buildCameraModel(id) {
@@ -380,17 +473,70 @@ const BLIT_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(po
 const BLIT_FS = 'uniform sampler2D tColor; uniform sampler2D tDepth; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tColor, vUv).rgb, 1.0); gl_FragDepth = texture2D(tDepth, vUv).r; }';
 // passe unique, au précalcul : image en lumière linéaire -> image prête à afficher (même courbe ACES et même
 // codage sRGB que ceux appliqués par three.js aux personnages)
-const TONE_FS = `uniform sampler2D tColor; uniform float exposure; varying vec2 vUv;
+// (tBloom : halo des sources lumineuses, ajouté avant la courbe ; un grain d'un demi-niveau évite les bandes dans
+// les dégradés une fois l'image réduite à 8 bits)
+const TONE_FS = `uniform sampler2D tColor; uniform sampler2D tBloom; uniform float bloom; uniform float exposure; varying vec2 vUv;
 vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
+float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
-  vec3 c = texture2D(tColor, vUv).rgb * exposure / 0.6;
+  #ifdef SOIGNE
+  vec3 c = (texture2D(tColor, vUv).rgb + texture2D(tBloom, vUv).rgb * bloom) * exposure / 0.6;
+  #else
+  vec3 c = texture2D(tColor, vUv).rgb * exposure / 0.6; // version rapide : ni halo ni grain
+  #endif
   c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
   c = fit(c);
   c = clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
   c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  #ifdef SOIGNE
+  c += (grain(gl_FragCoord.xy) - 0.5) / 255.0;
+  #endif
   gl_FragColor = vec4(c, 1.0);
 }`;
 const EXPOSURE = 1.05;
+// ----- effets calculés UNE FOIS, avec le décor (jamais à chaque image) -----
+// Halos : on garde ce qui dépasse un seuil de lumière (à demi-définition), on le rend flou, et on l'ajoute au décor.
+const BLOOM = { threshold: 1.25, knee: 0.9, strength: 0.5 };
+const BRIGHT_FS = `uniform sampler2D tColor; uniform vec2 texel; uniform float threshold; uniform float knee; varying vec2 vUv;
+void main() {
+  vec3 c = 0.25 * (texture2D(tColor, vUv + texel * vec2(-0.5, -0.5)).rgb + texture2D(tColor, vUv + texel * vec2(0.5, -0.5)).rgb
+    + texture2D(tColor, vUv + texel * vec2(-0.5, 0.5)).rgb + texture2D(tColor, vUv + texel * vec2(0.5, 0.5)).rgb);
+  float l = max(c.r, max(c.g, c.b));
+  gl_FragColor = vec4(min(c, vec3(4.0)) * smoothstep(threshold, threshold + knee, l), 1.0);
+}`;
+const BLUR_FS = `uniform sampler2D tColor; uniform vec2 dir; varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(tColor, vUv).rgb * 0.227;
+  c += (texture2D(tColor, vUv + dir * 1.385).rgb + texture2D(tColor, vUv - dir * 1.385).rgb) * 0.316;
+  c += (texture2D(tColor, vUv + dir * 3.231).rgb + texture2D(tColor, vUv - dir * 3.231).rgb) * 0.0703;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+// Reflet du sol : couche lumineuse ajoutée par-dessus le sol (qui garde son éclairage et ses ombres). L'image du
+// reflet est rendue floue une fois au précalcul (voir Studio.bake) : un vrai flou, et non des copies décalées qui
+// feraient de fines bandes ; le reflet est plus marqué quand le regard rase le sol, comme sur un sol de plateau ciré.
+const MIRROR = {
+  name: 'RefletSol',
+  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, strength: { value: 0.5 } },
+  vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vWorld;
+void main() { vUv = textureMatrix * vec4(position, 1.0); vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float strength; varying vec4 vUv; varying vec3 vWorld;
+void main() {
+  vec3 c = texture2DProj(tDiffuse, vUv).rgb;
+  float graze = 1.0 - clamp(normalize(cameraPosition - vWorld).y, 0.0, 1.0);
+  gl_FragColor = vec4(min(c, vec3(3.0)) * strength * mix(0.3, 1.0, graze * graze), 1.0);
+}`,
+};
+// plan réfléchissant horizontal à la hauteur y (geo : forme du plan, dans le plan XY)
+function mirror(geo, y, strength, parent) {
+  const m = new Reflector(geo, { textureWidth: 960, textureHeight: 540, multisample: 0, shader: MIRROR, clipBias: 0.003 });
+  m.material.uniforms.strength.value = strength;
+  Object.assign(m.material, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  m.rotation.x = -Math.PI / 2; m.position.y = y; m.visible = false; parent.add(m);
+  // le rendu du reflet est déclenché par Studio.bake (pour pouvoir le rendre flou avant de dessiner le sol), et non
+  // automatiquement au moment où le sol est dessiné
+  m.renderReflet = m.onBeforeRender; m.onBeforeRender = () => {};
+  return m;
+}
 
 export class Studio {
   constructor(opts = {}) {
@@ -398,7 +544,10 @@ export class Studio {
     // décor : rendu seulement au précalcul
     const scene = this.scene = new THREE.Scene();
     scene.background = new THREE.Color(0x05060a);
-    buildSet(scene, this.opts.showName);
+    const set = buildSet(scene, this.opts.showName);
+    // reflets : dessinés seulement avec la version soignée du décor ; noDepth : couches lumineuses (halos au sol,
+    // faisceaux) qui ne doivent rien masquer, donc absentes de la profondeur du décor
+    this.reflectors = set.reflectors; this.noDepth = set.noDepth; this.soft = set.soft; this.fx = false;
     // personnages : rendus à chaque image
     const live = this.live = new THREE.Scene();
 
@@ -407,17 +556,22 @@ export class Studio {
       B: new Person('B', STAGE.people.B, { skin: 0xd9a47e, jacket: 0x24406e, shirt: 0xdfe7f2, trouser: 0x2a2c33, hair: 0x2b2622, lips: 0xa8685c, style: 'short', beard: true, glasses: true }),
     };
     for (const p of Object.values(this.people)) { scene.add(p.fixed); live.add(p.root); }
+    // personnages réalistes (bibliothèque Rocketbox) : chargés seulement si on les demande, voir setPeopleStyle
+    this.avatars = { A: new Avatar('A', STAGE.people.A, STAGE.desk.h + 0.025), B: new Avatar('B', STAGE.people.B, STAGE.desk.h + 0.025) };
+    for (const a of Object.values(this.avatars)) live.add(a.root);
+    this.real = false; this.wantReal = false; this.avatarsReady = false; this.avatarsLoad = null;
 
     // mêmes projecteurs dans les deux scènes ; seul le décor reçoit des ombres (calculées une fois)
     const lights = (target, shadows) => {
       target.add(new THREE.HemisphereLight(0xa9b8e0, 0x1a1a22, 0.55));
       // les personnages n'ont pas les reflets d'ambiance du décor : une lumière diffuse les remplace
-      if (!shadows) target.add(new THREE.AmbientLight(0xf0f2ff, 1.15));
+      if (!shadows) target.add(this.liveAmbient = new THREE.AmbientLight(0xf0f2ff, 1.15));
       const key = new THREE.DirectionalLight(0xfff0dd, 2.3); key.position.set(-3.2, 5.2, 5.5); key.target.position.set(0, 1, 0);
       const fill = new THREE.DirectionalLight(0xdfe8ff, 1.25); fill.position.set(3.6, 4.2, 5.0); fill.target.position.set(0, 1, 0);
       const rimL = new THREE.DirectionalLight(0x7fa8ff, 1.5); rimL.position.set(-3, 4.5, -3.5); rimL.target.position.set(0, 1.1, 0);
       const rimR = new THREE.DirectionalLight(0xc59bff, 1.5); rimR.position.set(3, 4.5, -3.5); rimR.target.position.set(0, 1.1, 0);
       for (const l of [key, fill, rimL, rimR]) { target.add(l, l.target); l.layers.enableAll(); }
+      if (!shadows) this.liveKey = key;
       if (shadows) {
         key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
         Object.assign(key.shadow.camera, { left: -3.5, right: 3.5, top: 3, bottom: -1.5, near: 1, far: 16 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.radius = 4;
@@ -430,7 +584,12 @@ export class Studio {
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.blitMat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, tDepth: { value: null } }, vertexShader: BLIT_VS, fragmentShader: BLIT_FS,
       depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true, toneMapped: false });
-    this.toneMat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, exposure: { value: EXPOSURE } }, vertexShader: BLIT_VS, fragmentShader: TONE_FS,
+    this.brightMat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: BLOOM.threshold }, knee: { value: BLOOM.knee } },
+      vertexShader: BLIT_VS, fragmentShader: BRIGHT_FS, depthTest: false, depthWrite: false, toneMapped: false });
+    this.blurMat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, dir: { value: new THREE.Vector2() } }, vertexShader: BLIT_VS, fragmentShader: BLUR_FS, depthTest: false, depthWrite: false, toneMapped: false });
+    this.toneLite = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, tBloom: { value: null }, bloom: { value: 0 }, exposure: { value: EXPOSURE } }, vertexShader: BLIT_VS, fragmentShader: TONE_FS,
+      depthTest: false, depthWrite: false, toneMapped: false });
+    this.toneMat = new THREE.ShaderMaterial({ defines: { SOIGNE: 1 }, uniforms: { tColor: { value: null }, tBloom: { value: null }, bloom: { value: 0 }, exposure: { value: EXPOSURE } }, vertexShader: BLIT_VS, fragmentShader: TONE_FS,
       depthTest: false, depthWrite: false, toneMapped: false });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blitMat); this.quad.frustumCulled = false;
     this.quadScene = new THREE.Scene(); this.quadScene.add(this.quad);
@@ -456,19 +615,24 @@ export class Studio {
     renderer.shadowMap.autoUpdate = false; this.shadowReady = false;
     renderer.autoClear = false; renderer.sortObjects = false; // l'image du décor recouvre tout : inutile d'effacer ou de trier
     const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.32;
-    pm.dispose();
+    const room = new RoomEnvironment();
+    this.envRT = pm.fromScene(room, 0.04); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 0.32;
+    pm.dispose(); room.dispose();
     const gl = renderer.getContext();
     this.hdrType = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.maxSamples = Math.min(4, renderer.capabilities.maxSamples || 0);
+    this.fx = this.hdrType === THREE.HalfFloatType; // reflets et halos demandent des images en lumière linéaire
   }
 
   disposeGpu() {
-    if (this.scene.environment) { this.scene.environment.dispose(); this.scene.environment = null; }
+    // la cible entière (et pas seulement sa texture), sinon il en reste un morceau à chaque retour du football
+    if (this.envRT) { this.envRT.dispose(); this.envRT = null; this.scene.environment = null; }
     if (this.key.shadow.map) { this.key.shadow.map.dispose(); this.key.shadow.map = null; }
     for (const v of Object.values(this.views)) { v.rt.depthTexture.dispose(); v.rt.dispose(); }
     this.views = {};
     if (this.hdrDraft) { this.hdrDraft.dispose(); this.hdrDraft = null; }
+    for (const r of this.reflectors) r.getRenderTarget().dispose();
+    for (const a of Object.values(this.avatars)) a.releaseGpu(); // pendant le football, les personnages du plateau ne gardent rien sur la carte graphique
   }
 
   setShadows() { /* conservé pour compatibilité : les ombres sont désormais précalculées avec le décor */ }
@@ -503,10 +667,47 @@ export class Studio {
     for (const c of this.layout.cameras) {
       if (c.id === camId) { key += JSON.stringify(c); continue; }
       this._sphere.center.set(c.x, c.h * 0.55, c.z); this._sphere.radius = Math.max(0.9, c.h * 0.6);
-      key += this._frustum.intersectsSphere(this._sphere) ? JSON.stringify(c) : '|-';
+      let seen = this._frustum.intersectsSphere(this._sphere);
+      if (!seen && this.fx) { this._sphere.center.y = -this._sphere.center.y; seen = this._frustum.intersectsSphere(this._sphere); } // son reflet dans le sol
+      key += seen ? JSON.stringify(c) : '|-';
     }
     return key;
   }
+
+  // style des personnages : 'real' (avatars Rocketbox) ou 'simple' (personnages stylisés, les plus légers).
+  // Les avatars ne sont téléchargés qu'à la première demande ; en attendant, ou si leur chargement échoue,
+  // les personnages stylisés restent à l'image. Renvoie une promesse tenue quand l'image est à jour.
+  setPeopleStyle(style) {
+    this.wantReal = style === 'real';
+    if (this.wantReal && !this.avatarsLoad) {
+      // trois essais espacés de 5 s (un fichier arrivé incomplet au démarrage ne condamne pas la séance) ; après
+      // quoi les personnages stylisés restent à l'image
+      const attempt = (left) => Promise.all(Object.values(this.avatars).map((a) => (a.ready ? a : a.load()))).then(
+        () => { this.avatarsReady = true; this.applyPeople(); },
+        (e) => {
+          console.warn(`Personnages réalistes : chargement impossible (${(e && e.message) || e}) — ${left > 0 ? 'nouvel essai dans 5 s' : 'personnages stylisés conservés'}.`);
+          if (left > 0) return new Promise((res) => setTimeout(res, 5000)).then(() => attempt(left - 1));
+          return null;
+        });
+      this.avatarsLoad = attempt(2);
+    }
+    this.applyPeople();
+    return this.wantReal ? this.avatarsLoad : Promise.resolve();
+  }
+
+  applyPeople() {
+    const real = this.wantReal && this.avatarsReady;
+    if (real === this.real) return;
+    this.real = real;
+    for (const k of ['A', 'B']) { this.people[k].root.visible = !real; this.people[k].legs.visible = !real; this.avatars[k].root.visible = real; }
+    // visages réalistes : moins de lumière diffuse et un projecteur principal plus marqué, pour donner du modelé
+    this.liveAmbient.intensity = real ? 0.72 : 1.15; this.liveKey.intensity = real ? 2.9 : 2.3;
+    // les jambes stylisées font partie du décor précalculé : il faut le refaire pour chaque caméra
+    this.rev++; this.lastMove = -1e9; for (const v of Object.values(this.views)) v.key = null;
+  }
+
+  // les personnages à l'image en ce moment
+  actors() { return this.real ? this.avatars : this.people; }
 
   setScenario(sc) {
     this.scenario = sc;
@@ -524,8 +725,9 @@ export class Studio {
       for (const l of this.lines) { if (t >= l.start - 0.25 && t < l.start + l.dur + 0.15) { cur = l; break; } }
       for (const m of this.medias) if (t >= m.start && t < m.start + m.dur) inMedia = true;
     }
+    const actors = this.actors();
     for (const key of ['A', 'B']) {
-      const p = this.people[key], other = this.people[key === 'A' ? 'B' : 'A'];
+      const p = actors[key], other = actors[key === 'A' ? 'B' : 'A'];
       const tgt = key === 'A' ? this._lookA : this._lookB;
       let speak = 0, speaking = false, mode = 'idle';
       if (cur) {
@@ -547,8 +749,13 @@ export class Studio {
   peopleRects(cam, w, h) {
     const m = this._pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), v = this._c4, rects = [];
     // boîtes englobantes autour de chaque personne (mètres, repère du plateau) : [dx, y0, y1, z0, z1]
-    const BOXES = [[0.27, 1.08, 1.52, -0.28, 0.3], [0.52, 0.5, 1.24, -0.32, 0.72]];
-    for (const p of Object.values(this.people)) for (const [dx, ya, yb, za, zb] of BOXES) {
+    // (personnages réalistes : un peu plus grands. Leurs jambes, sous la table, ne bougent jamais : elles sont
+    // dessinées avec l'image complète qui suit chaque précalcul du décor, puis laissées telles quelles.)
+    const BOXES = this.real ? [[0.3, 1.02, 1.62, -0.32, 0.36], [0.58, 0.62, 1.3, -0.38, 0.72]]
+      : [[0.27, 1.08, 1.52, -0.28, 0.3], [0.52, 0.5, 1.24, -0.32, 0.72]];
+    const LEGS = [0.32, 0.08, 0.74, -0.3, 0.86];
+    // rectangle d'une boîte à l'écran : null si elle est hors champ, 'cross' si elle traverse le plan de la caméra
+    const project = (p, [dx, ya, yb, za, zb]) => {
       let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9, behind = 0;
       for (let k = 0; k < 8; k++) {
         v.set(p.def.x + (k & 1 ? dx : -dx), k & 2 ? yb : ya, p.def.z + (k & 4 ? zb : za), 1).applyMatrix4(m);
@@ -556,17 +763,28 @@ export class Studio {
         const px = (v.x / v.w * 0.5 + 0.5) * w, py = (v.y / v.w * 0.5 + 0.5) * h;
         bx0 = Math.min(bx0, px); bx1 = Math.max(bx1, px); by0 = Math.min(by0, py); by1 = Math.max(by1, py);
       }
-      if (behind === 8) continue;                 // derrière la caméra
-      if (behind > 0) return { full: true };      // à cheval sur le plan de la caméra : on ne prend pas de risque
+      if (behind === 8) return null;              // derrière la caméra
+      if (behind > 0) return 'cross';             // à cheval sur le plan de la caméra : on ne prend pas de risque
       const x0 = Math.max(0, Math.floor(bx0) - 20), y0 = Math.max(0, Math.floor(by0) - 20), x1 = Math.min(w, Math.ceil(bx1) + 20), y1 = Math.min(h, Math.ceil(by1) + 20);
-      if (x1 <= x0 || y1 <= y0) continue;         // hors champ
-      rects.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+      return x1 <= x0 || y1 <= y0 ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; // null : hors champ
+    };
+    // seen : cette caméra voit-elle au moins une partie de la personne (jambes comprises) ? Un personnage
+    // réaliste entièrement hors champ n'est pas envoyé à la carte graphique (plans serrés sur l'autre personne).
+    const seen = {};
+    for (const [key, p] of Object.entries(this.people)) {
+      seen[key] = false;
+      for (const box of BOXES) {
+        const r = project(p, box);
+        if (r === 'cross') return { full: true, seen: { A: true, B: true } };
+        if (r) { rects.push(r); seen[key] = true; }
+      }
+      if (!seen[key] && this.real) seen[key] = !!project(p, LEGS);
     }
-    if (!rects.length) return { empty: true };
+    if (!rects.length) return { empty: true, seen };
     let area = 0, ux0 = 1e9, uy0 = 1e9, ux1 = 0, uy1 = 0;
     for (const r of rects) { area += r.w * r.h; ux0 = Math.min(ux0, r.x); uy0 = Math.min(uy0, r.y); ux1 = Math.max(ux1, r.x + r.w); uy1 = Math.max(uy1, r.y + r.h); }
-    if (area > 0.9 * w * h) return { full: true }; // presque tout l'écran : autant tout recopier d'un coup
-    return { rects, union: { x: ux0, y: uy0, w: ux1 - ux0, h: uy1 - uy0 } };
+    if (area > 0.9 * w * h) return { full: true, seen }; // presque tout l'écran : autant tout recopier d'un coup
+    return { rects, union: { x: ux0, y: uy0, w: ux1 - ux0, h: uy1 - uy0 }, seen };
   }
 
   // Précalcule le décor vu par une caméra : image finale + profondeur.
@@ -598,21 +816,62 @@ export class Studio {
     cam.aspect = w / h; cam.updateProjectionMatrix();
     // ombres : recalculées à la version soignée qui suit un déplacement (les autres caméras portent une ombre)
     if (!this.shadowReady || (!draft && this.shadowRev !== this.rev)) { renderer.shadowMap.needsUpdate = true; this.shadowReady = true; this.shadowRev = this.rev; }
-    // 1) décor complet en lumière linéaire (anticrénelé pour la version soignée)
+    // 1) décor complet en lumière linéaire (anticrénelé pour la version soignée) ; les reflets du sol demandent
+    //    un second rendu du décor par plan réfléchissant : seulement pour la version soignée
+    const fx = !draft && this.fx;
+    const pass = (mat, src, dst) => { mat.uniforms.tColor.value = src.texture; this.quad.material = mat; renderer.setRenderTarget(dst); renderer.render(this.quadScene, this.quadCam); };
+    for (const o of this.soft) o.visible = !draft;
+    for (const r of this.reflectors) r.visible = false;
+    if (fx) {
+      // image de chaque reflet : à la moitié de la définition de la vue (inutile de faire plus : elle est rendue
+      // floue), avec les autres caméras du plateau ; flou plus large en hauteur, comme sur un sol brillant
+      const rw = Math.ceil(w / 2), rh = Math.ceil(h / 2);
+      const tmpR = new THREE.WebGLRenderTarget(rw, rh, { type: this.hdrType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+      for (const r of this.reflectors) {
+        const rt = r.getRenderTarget(); rt.setSize(rw, rh);
+        r.camera.layers.mask = cam.layers.mask;
+        r.renderReflet(renderer, this.scene, cam); r.visible = false;
+        for (const step of [1, 2.2]) {
+          this.blurMat.uniforms.dir.value.set(0.6 * step / rw, 0); pass(this.blurMat, rt, tmpR);
+          this.blurMat.uniforms.dir.value.set(0, step / rh); pass(this.blurMat, tmpR, rt);
+        }
+      }
+      tmpR.dispose();
+      for (const r of this.reflectors) r.visible = true;
+    }
     renderer.setRenderTarget(hdr); renderer.clear();
     renderer.render(this.scene, cam);
-    // 2) profondeur seule (sans les silhouettes d'ombre, qui ne doivent rien masquer)
+    // 2) profondeur seule (sans les silhouettes d'ombre ni les couches lumineuses, qui ne doivent rien masquer)
     for (const p of Object.values(this.people)) p.shadow.visible = false;
+    for (const o of this.noDepth) o.visible = false;
+    for (const r of this.reflectors) r.visible = false;
     this.scene.overrideMaterial = this.depthOnly;
     renderer.setRenderTarget(v.rt); renderer.clear();
     renderer.render(this.scene, cam);
     this.scene.overrideMaterial = null;
     for (const p of Object.values(this.people)) p.shadow.visible = true;
-    // 3) conversion en image prête à afficher, dans la même cible (la profondeur n'est pas touchée)
-    this.quad.material = this.toneMat; this.toneMat.uniforms.tColor.value = hdr.texture;
+    for (const o of this.noDepth) o.visible = true;
+    // 2 bis) halos des sources lumineuses (version soignée) : à demi-définition, deux flous successifs
+    let glow = null, tmp = null;
+    if (fx) {
+      const bw = Math.ceil(w / 2), bh = Math.ceil(h / 2), opt = { type: this.hdrType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
+      glow = new THREE.WebGLRenderTarget(bw, bh, opt); tmp = new THREE.WebGLRenderTarget(bw, bh, opt);
+      this.brightMat.uniforms.texel.value.set(1 / w, 1 / h); pass(this.brightMat, hdr, glow);
+      for (const step of [1, 2.2, 4.5]) {
+        this.blurMat.uniforms.dir.value.set(step / bw, 0); pass(this.blurMat, glow, tmp);
+        this.blurMat.uniforms.dir.value.set(0, step / bh); pass(this.blurMat, tmp, glow);
+      }
+    }
+    // 3) conversion en image prête à afficher, dans la cible de la vue (la profondeur n'est pas touchée)
+    const tone = glow ? this.toneMat : this.toneLite;
+    this.quad.material = tone; tone.uniforms.tColor.value = hdr.texture;
+    tone.uniforms.tBloom.value = glow ? glow.texture : null; tone.uniforms.bloom.value = glow ? BLOOM.strength : 0;
+    renderer.setRenderTarget(v.rt);
     renderer.render(this.quadScene, this.quadCam);
     renderer.setRenderTarget(null);
-    // la grande cible intermédiaire ne sert qu'ici : on la libère tout de suite
+    // les cibles intermédiaires (décor en lumière linéaire, halos, reflets) ne servent qu'ici : on les libère
+    if (glow) { glow.dispose(); tmp.dispose(); }
+    if (fx) for (const r of this.reflectors) r.getRenderTarget().dispose();
     if (!draft) { hdr.dispose(); if (this.hdrDraft) { this.hdrDraft.dispose(); this.hdrDraft = null; } }
     v.key = this.viewKey(camId); v.keyRev = this.rev; v.draft = !!draft; v.lastDraft = performance.now();
     v.cam.copy(cam); v.cam.updateMatrixWorld();
@@ -636,6 +895,8 @@ export class Studio {
       else if (now - v.lastDraft > 200) v = this.bake(renderer, camId, w, h, true);
     } else if (v.draft && now - this.lastMove >= 300) v = this.bake(renderer, camId, w, h, false);
 
+    // un personnage réaliste hors du champ de cette caméra n'est pas envoyé à la carte graphique
+    if (this.real) for (const k of ['A', 'B']) this.avatars[k].root.visible = v.zones.seen[k];
     this.quad.material = this.blitMat;
     this.blitMat.uniforms.tColor.value = v.rt.texture; this.blitMat.uniforms.tDepth.value = v.rt.depthTexture;
     const z = v.zones, clip = partial && !v.fresh && !z.full;

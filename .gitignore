@@ -8,6 +8,7 @@ web/dist/
 build/RegieSim.exe
 build/regiesim-linux
 build/bench.json
+build/check_plateau.json
 build/medias/SYSTEM/
 build/medias/FOOT/
 build/casparcg/

@@ -9,7 +9,11 @@
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+// Personnages du plateau : 'simple' (stylisés) et 'real' (avatars Rocketbox). Les deux sont mesurés dans la même
+// passe, pour que la comparaison ne dépende pas de la machine d'essai. --people=simple ou --people=real : un seul.
+const PEOPLE = (process.argv.find((a) => a.startsWith('--people=')) || '').slice(9) ? [process.argv.find((a) => a.startsWith('--people=')).slice(9)] : ['simple', 'real'];
+const LABEL = { simple: 'stylisés', real: 'réalistes' };
 const SCALE = [1, 1, 1, 1, 2 / 3, 0.5], DIV = [1, 1, 2, 2, 2, 2], NAME = ['1080p 50 i/s lissé', '1080p 50 i/s', '1080p 25 i/s lissé', '1080p 25 i/s', '720p 25 i/s', '540p 25 i/s'];
 
 function serve(dirs) {
@@ -33,19 +37,22 @@ const NATURAL = ([secs, period]) => new Promise((res) => {
 });
 
 (async () => {
-  const dirs = { new: path.join(ROOT, 'web') }; if (process.argv[2]) dirs.ref = path.resolve(process.argv[2]);
+  const refDir = process.argv.slice(2).find((a) => !a.startsWith('--'));
+  const dirs = { new: path.join(ROOT, 'web') }; if (refDir) dirs.ref = path.resolve(refDir);
   const srv = await serve(dirs), base = `http://127.0.0.1:${srv.address().port}`;
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const open = async (eng, id, tier) => { const p = await b.newPage({ viewport: { width: 1920, height: 1080 } }); p.on('pageerror', (e) => console.log('ERREUR', eng, e.message));
-    await p.goto(`${base}/${eng}/cam.html?id=${id}&t=24&tier=${tier}`); await p.waitForFunction('window.__ready === true', null, { timeout: 90000 }); await p.waitForTimeout(2500); return p; };
+  const open = async (eng, id, tier, people = 'simple') => { const p = await b.newPage({ viewport: { width: 1920, height: 1080 } }); p.on('pageerror', (e) => console.log('ERREUR', eng, e.message));
+    await p.goto(`${base}/${eng}/cam.html?id=${id}&t=24&tier=${tier}&people=${people}`); await p.waitForFunction('window.__ready === true', null, { timeout: 90000 }); await p.waitForTimeout(2500); return p; };
   const out = { single: [], triple: [] };
 
   console.log('1) Une caméra seule — coût d\'une image (rendu logiciel)');
-  for (const tier of [0, 1, 2, 3, 4, 5]) for (const id of [1, 2]) {
-    const p = await open('new', id, tier); const r = await p.evaluate(() => window.__bench(40)); await p.close();
+  for (const tier of [0, 1, 2, 3, 4, 5]) for (const id of [1, 2]) for (const people of PEOPLE) {
+    const p = await open('new', id, tier, people); const r = await p.evaluate(() => window.__bench(40));
+    const real = await p.evaluate(() => !!window.__studio.real); await p.close();
+    if (real !== (people === 'real')) console.log(`   ATTENTION : personnages ${LABEL[people]} demandés, mais ce ne sont pas eux qui sont à l'image`);
     const budget = 20 * DIV[tier];
-    out.single.push({ tier, cam: id, ms: +r.frame.toFixed(1), budget, bake: +r.bake.toFixed(0), calls: r.calls, tris: r.tris });
-    console.log(`   niveau ${tier} (${NAME[tier]}) cam ${id} : ${r.frame.toFixed(1)} ms/image pour un budget de ${budget} ms · précalcul du décor ${r.bake.toFixed(0)} ms · ${r.calls} commandes de dessin, ${r.tris} triangles`);
+    out.single.push({ tier, cam: id, people, ms: +r.frame.toFixed(1), budget, bake: +r.bake.toFixed(0), calls: r.calls, tris: r.tris });
+    console.log(`   niveau ${tier} (${NAME[tier]}) cam ${id}, personnages ${LABEL[people]} : ${r.frame.toFixed(1)} ms/image pour un budget de ${budget} ms · précalcul du décor ${r.bake.toFixed(0)} ms · ${r.calls} commandes de dessin, ${r.tris} triangles`);
   }
   if (dirs.ref) for (const [tier, label] of [[0, 'meilleure qualité'], [6, 'niveau le plus léger']]) for (const id of [1, 2]) {
     const p = await open('ref', id, tier); const r = await p.evaluate(NATURAL, [6, 20]); await p.close();
@@ -54,16 +61,16 @@ const NATURAL = ([secs, period]) => new Promise((res) => {
   }
 
   console.log('2) Les 3 caméras en même temps — cadence obtenue');
-  const triple = async (eng, tier, label) => {
-    const pages = []; for (const id of [1, 2, 3]) pages.push(await open(eng, id, tier));
+  const triple = async (eng, tier, label, people = 'simple') => {
+    const pages = []; for (const id of [1, 2, 3]) pages.push(await open(eng, id, tier, people));
     const rs = await Promise.all(pages.map((p) => p.evaluate(NATURAL, [8, 1000 / 60])));
     for (const p of pages) await p.close();
     // le navigateur d'essai cadence à 60 Hz ; aux niveaux à demi-cadence, une image sur deux seulement est calculée
     const div = eng === 'new' ? DIV[tier] : (tier >= 4 ? 2 : 1), fps = Math.min(...rs.map((r) => r.fps)) / div, late = Math.max(...rs.map((r) => r.late));
-    out.triple.push({ eng, tier, fps: +fps.toFixed(1), late: +late.toFixed(0), target: 50 / div });
+    out.triple.push({ eng, tier, people, fps: +fps.toFixed(1), late: +late.toFixed(0), target: 50 / div });
     console.log(`   ${label} : ${fps.toFixed(1)} images/s par caméra (cible ${50 / div}), ${late.toFixed(0)} % d'images en retard`);
   };
-  for (const tier of [1, 2, 3, 4, 5]) await triple('new', tier, `niveau ${tier} (${NAME[tier]})`);
+  for (const tier of [1, 2, 3, 4, 5]) for (const people of PEOPLE) await triple('new', tier, `niveau ${tier} (${NAME[tier]}), personnages ${LABEL[people]}`, people);
   if (dirs.ref) { await triple('ref', 0, 'RÉFÉRENCE meilleure qualité'); await triple('ref', 6, 'RÉFÉRENCE niveau le plus léger'); }
   fs.writeFileSync(path.join(ROOT, 'build', 'bench.json'), JSON.stringify(out, null, 1));
   await b.close(); srv.close();

@@ -56,6 +56,12 @@ type obs struct {
 	Detail      int     // niveau de détail du stade
 	MatchBad    []string
 	MemMB       float64 // mémoire du simulateur lui-même
+	// plateau : personnages affichés ("real" : avatars réalistes, "simple" : stylisés), réglage automatique ou non,
+	// et image calculée sans carte graphique (rendu logiciel)
+	People     string
+	PeopleAuto bool
+	Soft       bool
+	Tier       int // niveau de rendu en cours (au-delà de 3 : la définition est déjà réduite)
 }
 
 // worstCost : coût d'image le plus élevé parmi les pages vivantes
@@ -122,6 +128,7 @@ type agentHooks struct {
 	redraw    func()                // tirer un nouveau match
 	stopCam4  func()                // arrêter la page CAM 4 (hors football)
 	setDetail func(n int)           // niveau de détail du stade
+	setPeople func(simple bool)     // plateau : revenir aux personnages stylisés (réglage automatique)
 	holdTier  func(d time.Duration) // demander au réglage automatique de la qualité d'attendre
 	note      func(s string)        // écrire dans le Journal
 }
@@ -146,6 +153,8 @@ type Agents struct {
 	highSince, lowSince, settle, lastDown time.Time
 	stableFound                           bool
 	uiPreview                             int
+	peopleHigh                            time.Time // plateau : début de la charge élevée avec les personnages réalistes
+	peopleDown                            time.Time // plateau : instant du retour aux personnages stylisés
 	changes                               []time.Time
 	dirs                                  []int // sens de chaque changement (+1 allège, -1 remet du détail)
 }
@@ -153,7 +162,7 @@ type Agents struct {
 func newAgents(h agentHooks) *Agents {
 	g := &Agents{hooks: h, uiPreview: 100}
 	g.dero = Agent{Name: "Déroulement", Role: "Veille au bon déroulement du match : match cohérent, 4 caméras vivantes, synchronisées sur le même instant.", Status: "veille", Note: -1, incidents: map[string]*incident{}}
-	g.res = Agent{Name: "Ressources", Role: "Veille à ce que le football ne soit pas trop gourmand : allège le stade avant que l'image ne saccade.", Status: "veille", Note: -1, incidents: map[string]*incident{}}
+	g.res = Agent{Name: "Ressources", Role: "Veille à ce que l'image reste fluide : simplifie les personnages du plateau ou allège le stade du football avant que l'image ne saccade.", Status: "veille", Note: -1, incidents: map[string]*incident{}}
 	g.dero.out, g.res.out = &g.msgs, &g.msgs
 	return g
 }
@@ -294,7 +303,7 @@ func (g *Agents) stepRessources(o obs) {
 			a.Fixed++
 			a.act(o.Now, "Page CAM 4 arrêtée : le plateau tourne comme avant.")
 		}
-		a.Status, a.Summary = "veille", "En veille : le plateau tourne comme avant (3 caméras). Il surveille la charge dès que le football est choisi."
+		g.stepPeople(o)
 		return
 	}
 	a.Checks++
@@ -408,6 +417,118 @@ func (g *Agents) stepRessources(o obs) {
 	}
 }
 
+// stepPeople : l'agent Ressources pendant l'émission de plateau. Les personnages réalistes (avatars Rocketbox)
+// ne doivent rien coûter à la fluidité : en réglage automatique, si l'image saccade ou si CasparCG calcule sans
+// carte graphique, il revient aux personnages stylisés AVANT que le réglage de la qualité ne baisse la définition.
+// Il ne les remet pas de lui-même (pas d'allers-retours) : « Réglages → Enregistrer » leur redonne leur chance.
+func (g *Agents) stepPeople(o obs) {
+	a := &g.res
+	who := "simplifiés"
+	if o.People == "real" {
+		who = "réalistes"
+	}
+	alive := false
+	minFPS := 0
+	for id := 1; id <= 3; id++ {
+		// (une page qui affiche encore le football, juste après un retour au plateau, ne compte pas)
+		if p := o.Pages[id]; p.alive() && p.Eng != "foot" {
+			alive = true
+			if p.FPS > 0 && (minFPS == 0 || p.FPS < minFPS) {
+				minFPS = p.FPS
+			}
+		}
+	}
+	if !o.Ready || !alive {
+		g.peopleHigh = time.Time{}
+		a.Status, a.Summary = "veille", "Plateau : personnages "+who+". En veille : les mesures viennent des pages jouées par CasparCG."
+		return
+	}
+	a.Checks++
+	cost, budget := o.worstCost(), o.Budget
+	if budget <= 0 {
+		budget = 40
+	}
+	slow := minFPS > 0 && float64(minFPS) < 0.93*1000/budget
+	// Seule l'image compte ici : un processeur chargé par autre chose n'est pas une raison de retirer les
+	// personnages réalistes (ils ne lui demandent presque rien).
+	high := (o.Score >= 0 && o.Score < 8) || slow || (cost > 0 && cost > 0.6*budget)
+	// démarrage, ou retour du football : les pages se chargent, on laisse passer ce pic
+	starting := o.ReadyFor < 25 || o.SinceSelect < 25
+	if starting {
+		high = false
+	}
+	why := []string{}
+	if o.Score >= 0 && o.Score < 8 {
+		why = append(why, fmt.Sprintf("fluidité %.0f/10", o.Score))
+	}
+	if slow {
+		why = append(why, fmt.Sprintf("%d images/s au lieu de %.0f", minFPS, 1000/budget))
+	}
+	if cost > 0.6*budget {
+		why = append(why, fmt.Sprintf("%.0f ms de calcul par image sur %.0f disponibles", cost, budget))
+	}
+	lever := o.People == "real" && o.PeopleAuto // il reste un allègement possible avant de toucher à la définition
+	simplify := func(text string) {
+		a.act(o.Now, text)
+		g.later(func() { g.hooks.setPeople(true) })
+		g.later(func() { g.hooks.holdTier(14 * time.Second) })
+		g.settle, g.peopleHigh, g.peopleDown = o.Now.Add(8*time.Second), time.Time{}, o.Now
+		lever = false
+	}
+	// Tant que les personnages réalistes peuvent encore être retirés, le réglage de la qualité ne doit pas baisser
+	// la définition avant l'agent : pendant le démarrage aussi, il attend (sinon il agirait le premier).
+	if lever && starting {
+		g.later(func() { g.hooks.holdTier(6 * time.Second) })
+	}
+	if lever && o.Now.After(g.settle) {
+		switch {
+		case o.Soft && o.ReadyFor >= 8:
+			simplify("CasparCG calcule l'image sans carte graphique : personnages simplifiés (les personnages réalistes y coûtent presque le double).")
+		case o.Tier > defaultTier && o.ReadyFor >= 8:
+			// définition déjà réduite (PC trop juste, niveau trouvé lors d'une séance précédente ou choisi à la main)
+			simplify("La définition de l'image est déjà réduite sur ce PC : personnages simplifiés.")
+		case high:
+			if g.peopleHigh.IsZero() {
+				g.peopleHigh = o.Now
+			}
+			g.later(func() { g.hooks.holdTier(6 * time.Second) }) // la définition attend : on simplifie d'abord les personnages
+			if o.Now.Sub(g.peopleHigh) >= 4*time.Second {
+				simplify(fmt.Sprintf("Image saccadée (%s) : personnages simplifiés, plus légers à dessiner.", strings.Join(why, ", ")))
+			}
+		default:
+			g.peopleHigh = time.Time{}
+		}
+	} else if !lever {
+		g.peopleHigh = time.Time{}
+	}
+	parts := []string{"Plateau : personnages " + who}
+	if o.Score >= 0 {
+		parts = append(parts, fmt.Sprintf("fluidité %.0f/10", o.Score))
+	}
+	if cost > 0 {
+		parts = append(parts, fmt.Sprintf("%.1f ms de calcul par image sur %.0f", cost, budget))
+	}
+	if o.CPU >= 0 {
+		parts = append(parts, fmt.Sprintf("processeur %.0f %%", o.CPU))
+	}
+	a.Summary = strings.Join(parts, " · ") + "."
+	switch {
+	case high && lever:
+		a.Status = "attention"
+	case high && o.People == "real":
+		a.Status = "attention"
+		a.Summary += " Le PC peine avec les personnages réalistes, imposés dans les Réglages : choisir « Automatique » pour que l'agent puisse les simplifier."
+	case high:
+		a.Status = "attention"
+		a.Summary += " Le PC peine même avec les personnages simplifiés : le réglage automatique de la qualité prend le relais (définition)."
+	default:
+		a.Status = "ok"
+	}
+	if o.People == "simple" && o.PeopleAuto {
+		a.Summary += " Personnages simplifiés par l'agent pour cette séance : les réalistes seront réessayés au prochain lancement (ou par « Réglages » → « Enregistrer »)."
+	}
+}
+
 func clampInt(v, a, b int) int {
 	if v < a {
 		return a
@@ -517,7 +638,18 @@ func (g *Agents) supervise(o obs) {
 			s -= 4
 			why = append(why, "page CAM 4 qui tourne pour rien pendant le plateau, non repérée")
 		}
-		graded = o.Ready && o.Pages[4].alive() && o.SinceSelect > 25 // en veille : rien de nouveau à noter
+		// personnages réalistes en réglage automatique : une image saccadée doit faire revenir aux personnages stylisés
+		reacting := o.Now.Before(g.settle) || (!g.peopleHigh.IsZero() && o.Now.Sub(g.peopleHigh) < 8*time.Second)
+		if o.People == "real" && o.PeopleAuto && o.Score >= 0 && o.Score < 7 && o.ReadyFor > 40 && o.SinceSelect > 40 && !reacting {
+			s -= 4
+			why = append(why, fmt.Sprintf("fluidité à %.0f/10 avec les personnages réalistes, sans retour aux personnages simplifiés", o.Score))
+		}
+		// l'ordre compte : la définition ne doit pas baisser tant que les personnages réalistes sont encore là
+		if o.People == "real" && o.PeopleAuto && o.Tier > defaultTier && o.ReadyFor > 12 && !reacting {
+			s -= 4
+			why = append(why, "définition réduite alors que les personnages réalistes n'ont pas été simplifiés d'abord")
+		}
+		graded = o.Ready && (o.Score >= 0 || (o.Pages[4].alive() && o.SinceSelect > 25)) // sans mesure : rien à noter
 	} else {
 		cost := o.worstCost()
 		reacting := o.Now.Before(g.settle) || (!g.highSince.IsZero() && o.Now.Sub(g.highSince) < 8*time.Second)
@@ -610,6 +742,13 @@ func (a *App) startAgents() {
 			a.saveConfig()
 			a.broadcast()
 		},
+		setPeople: func(simple bool) {
+			a.mu.Lock()
+			a.cfg.PeopleAutoSimple = simple
+			a.mu.Unlock()
+			a.saveConfig()
+			a.broadcast()
+		},
 		holdTier: func(d time.Duration) {
 			a.mu.Lock()
 			if s := time.Now().Add(d); a.render.settle.Before(s) {
@@ -637,7 +776,7 @@ func (a *App) startAgents() {
 				o.MatchBad = bad
 			}
 			a.agents.Tick(o)
-			if n++; n%5 == 0 && o.Foot {
+			if n++; n%5 == 0 && (o.Foot || o.Ready) { // (depuis la 1.8 : aussi pendant le plateau, quand CasparCG tourne)
 				a.logAgents(o)
 			}
 		}
@@ -675,6 +814,9 @@ func (a *App) observe(prevIdle, prevTotal *uint64) obs {
 	o.Score = p.Score
 	a.mu.Lock()
 	o.Detail = a.cfg.FootDetail
+	o.People, o.PeopleAuto = a.peopleLocked(), validPeople(a.cfg.People) == "auto"
+	o.Soft = softGPU(a.render.gpu)
+	o.Tier = a.tierLocked()
 	o.Budget = 1000 / float64(a.expectedFPS()) * float64(tierDiv(a.tierLocked()))
 	for id := 1; id <= 4; id++ {
 		r, ok := a.render.reps[id]

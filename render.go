@@ -125,7 +125,8 @@ func (a *App) tierLocked() int {
 
 func (a *App) renderSnapshotLocked() map[string]any {
 	return map[string]any{"tier": a.tierLocked(), "auto": a.cfg.Quality == "auto" || a.cfg.Quality == "",
-		"fps": a.expectedFPS(), "gpu": a.render.gpu, "frozen": a.render.frozen, "note": a.render.note}
+		"fps": a.expectedFPS(), "gpu": a.render.gpu, "frozen": a.render.frozen, "note": a.render.note,
+		"people": a.peopleLocked(), "people_auto": validPeople(a.cfg.People) == "auto", "people_fallback": validPeople(a.cfg.People) == "auto" && a.cfg.PeopleAutoSimple}
 }
 
 // camReport enregistre la mesure d'une page caméra. Renvoie true si le niveau de qualité a changé.
@@ -238,4 +239,15 @@ func (a *App) camReport(id, fps, tier, long int, gpu string, showPlaying bool) b
 		log.Println("Qualité automatique — " + r.note)
 		return true
 	}
+}
+
+// softGPU : CasparCG calcule l'image sans carte graphique (rendu logiciel) ?
+func softGPU(gpu string) bool {
+	g := strings.ToLower(gpu)
+	for _, k := range []string{"swiftshader", "llvmpipe", "basic render", "software"} {
+		if strings.Contains(g, k) {
+			return true
+		}
+	}
+	return false
 }
