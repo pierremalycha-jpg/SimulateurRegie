@@ -1,5 +1,11 @@
-RÉGIESIM 1.6 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
+RÉGIESIM 1.7 — SIMULATEUR DE PLATEAU POUR L'ENTRAÎNEMENT À LA RÉALISATION
 ==========================================================================
+
+NOUVEAU EN 1.7 : le mode « SUR CET ÉCRAN », pour utiliser RégieSim SANS AUCUN
+ÉQUIPEMENT (ni carte SDI, ni CasparCG, ni mélangeur) : les 4 sources s'affichent
+dans l'interface avec une sortie ANTENNE, et l'on réalise au clavier, touches
+1 à 4. Voir le point 4 bis. Sur le PC de la régie, rien ne change : RégieSim
+garde ses sorties SDI.
 
 NOUVEAU EN 1.6 (football) : entrée des joueurs avant le coup d'envoi,
 commentaires du match selon les actions, ralentis sans volet (la transition se
@@ -47,9 +53,8 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
   c) Les pilotes Blackmagic « Desktop Video » doivent être installés
      (c'est déjà le cas puisque vMix utilise la carte).
 
-  Sans CasparCG, RégieSim fonctionne quand même en « mode démonstration » :
-  tout s'affiche à l'écran (aperçus, conducteur, son), mais rien ne sort en SDI.
-  Pratique pour préparer un cours sur n'importe quel PC.
+  Sans CasparCG ni carte SDI, choisir le mode « Sur cet écran » (point 4 bis) :
+  tout s'affiche à l'écran et l'on réalise au clavier.
 
 
 3. CÂBLAGE
@@ -87,6 +92,50 @@ Les 4 sorties deviennent alors 4 caméras (voir le point 6).
 
   Pour arrêter : bouton « Quitter » de l'interface (les sorties SDI sont coupées
   et CasparCG se ferme). Vous pouvez ensuite relancer vMix normalement.
+
+
+4 bis. SANS ÉQUIPEMENT : LE MODE « SUR CET ÉCRAN »
+-------------------------------------------------
+  Pour une salle informatique, un PC portable ou la préparation d'un cours :
+  ni carte DeckLink, ni CasparCG, ni mélangeur. Copier le dossier RegieSim
+  (le dossier « casparcg » peut rester vide) et lancer RegieSim.exe.
+
+  Au premier lancement sur un PC, RégieSim demande comment il sera utilisé :
+  choisir « Sur cet écran ». On peut changer à tout moment avec le sélecteur
+  « Sortie : Régie SDI / Sur cet écran », en haut de l'interface.
+
+  L'écran devient celui d'une régie :
+    - en haut, PRÉPARATION (cadre vert) et ANTENNE (cadre rouge) ;
+    - en dessous, les 4 sources (CAM 1, CAM 2, CAM 3, MÉDIA ; au football :
+      CAM 1 à CAM 4), avec leur témoin : rouge = à l'antenne, vert = en préparation ;
+    - à droite, sous le chrono, le MÉLANGEUR (rangées Antenne et Prépa, CUT, FONDU).
+
+  Le clavier :
+    1  2  3  4       la source passe à l'antenne (coupe franche).
+                     Touches du haut du clavier (pas besoin de Maj) ou pavé numérique.
+    A  Z  E  R       met la source 1, 2, 3 ou 4 en préparation
+                     (Q W E R sur un clavier anglais : la rangée sous les chiffres).
+    Entrée           CUT : la préparation passe à l'antenne.
+    F                FONDU enchaîné vers la préparation (durée : 0,5 à 3 s).
+    Espace           lancer / mettre en pause l'émission.
+  À la souris : clic sur une petite image = préparation, double-clic = antenne.
+  Double-clic sur l'ANTENNE (ou bouton « Plein écran ») : l'antenne seule en
+  plein écran, pour la projeter à la classe. Échap pour revenir.
+
+  Le son de l'émission (voix, médias, stade) sort par les haut-parleurs du PC
+  (case « Son de l'émission »).
+
+  BANDE DE MONTAGE : sous la barre de temps, une bande de couleur montre ce qui
+  est passé à l'antenne (couleur de chaque caméra, violet pour le MÉDIA). On la
+  compare d'un coup d'œil au conducteur juste au-dessus. Toutes les commutations
+  sont aussi notées dans « logs\realisation.csv » (s'ouvre avec Excel : date,
+  heure, émission, temps, source, cut ou fondu) pour revoir le travail d'un élève.
+  « Remise à zéro » repart d'une bande vierge.
+
+  Sur un petit écran, le bouton « Masquer » (en haut du plan) replie le plan du
+  plateau pour laisser la place aux images ; « Afficher » le rouvre.
+  Si le PC est peu puissant, la définition des images baisse toute seule
+  (indiquée sous le mélangeur : « aperçu 960×540 », etc.).
 
 
 5. UTILISATION

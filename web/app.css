@@ -170,3 +170,120 @@ label.inline{display:inline-flex;gap:6px;align-items:center;margin:0 0 0 6px;col
 .agents .sup{font-size:12px;color:var(--mute)}
 svg[hidden]{display:none}
 .now .comm{font-size:12.5px;color:var(--mute);margin-top:4px;font-style:italic;min-height:17px}
+
+/* ===== mode « Sur cet écran » : multiviseur + mélangeur au clavier ===== */
+:root{--pgm:#ff3b30;--pvw:#2fd36b}
+kbd{display:inline-block;min-width:1.5em;padding:0 .35em;border:1px solid #4a5263;border-bottom-width:2px;border-radius:4px;background:#0f1218;color:var(--text);font:600 11.5px/1.45 "Segoe UI",system-ui,sans-serif;text-align:center}
+[hidden]{display:none!important}
+
+/* sélecteur de mode, dans l'en-tête */
+.modesw{display:flex;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px}
+.modesw .lbl{color:var(--mute);font-size:12px;padding:0 8px 0 6px}
+.modesw button{border:0;background:transparent;border-radius:6px;padding:4px 11px;font-size:13px;color:var(--mute)}
+.modesw button:hover{background:#232835;color:var(--text)}
+.modesw button[aria-checked="true"]{background:var(--accent);color:#1a1300;font-weight:650}
+.banner{display:flex;gap:12px;align-items:center}
+.banner #bannerText{flex:1}
+.banner button{background:var(--accent);border-color:var(--accent);color:#1a1300;font-weight:650;white-space:nowrap;padding:4px 12px}
+
+/* préparation + antenne */
+.mixview{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{margin:0;position:relative;background:#000;border:3px solid var(--line);border-radius:8px;overflow:hidden}
+.big canvas{display:block;width:100%;aspect-ratio:16/9;background:#000}
+.big.pgm{border-color:var(--pgm)}
+.big.pvw{border-color:var(--pvw)}
+.big figcaption{display:flex;gap:8px;align-items:center;padding:4px 6px;background:var(--panel);font-size:13px;color:var(--mute);white-space:nowrap;min-height:32px}
+.big .cap{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.big .cap b{color:var(--text);margin-right:4px}
+.big .cap b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--c,#888);margin-right:6px}
+.big .since{font-variant-numeric:tabular-nums;color:var(--text);font-weight:600}
+.big figcaption button.small{margin:0;padding:2px 8px}
+.bustag{flex:none;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border-radius:4px;color:#fff;display:flex;align-items:center;gap:6px}
+.pvw .bustag{background:#1d7d44}
+.pgm .bustag{background:var(--pgm)}
+.pgm .bustag i{width:8px;height:8px;border-radius:50%;background:#fff;animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pgm .bustag i{animation:none}}
+.big:fullscreen{border:0;border-radius:0;display:flex;align-items:center;justify-content:center;background:#000}
+.big:fullscreen canvas{width:100vw;height:100vh;object-fit:contain;aspect-ratio:auto}
+.big:fullscreen figcaption{display:none}
+
+/* sources : témoins (tally) rouge = antenne, vert = préparation */
+.mon .key{display:none;margin-right:6px;font-size:11px;line-height:1.35}
+body.local .mon .key{display:inline-block}
+body.local .mon{cursor:pointer}
+body.local .mon.sel{border-color:var(--line)}
+.mon.onpvw{border-color:var(--pvw)!important;box-shadow:0 0 0 1px var(--pvw)}
+.mon.onair{border-color:var(--pgm)!important;box-shadow:0 0 0 1px var(--pgm)}
+.mon.onair figcaption{background:#4a1613;color:#ffd0cc} .mon.onair figcaption b{color:#fff}
+.mon.onpvw figcaption{background:#123a22;color:#c7f5d6} .mon.onpvw figcaption b{color:#fff}
+.mon.onair .key{background:var(--pgm);border-color:var(--pgm);color:#fff}
+.mon.onpvw .key{background:var(--pvw);border-color:var(--pvw);color:#04220f}
+body.local .monitors{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+/* plan repliable */
+.stagebar{display:flex;justify-content:space-between;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;color:var(--mute);text-align:left}
+.stagebar .go{color:var(--info)}
+/* écrans peu hauts (PC portable) : la colonne de droite défile, le conducteur garde une hauteur lisible */
+body.local .right{overflow-y:auto}
+body.local .conducteur{min-height:260px}
+
+/* mélangeur */
+.mixer{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+.buses{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;gap:6px 10px;align-items:stretch}
+.busrow{display:contents}
+.buslbl{align-self:center;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.pgmrow .buslbl{color:var(--pgm)} .pvwrow .buslbl{color:var(--pvw)}
+.busbtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.src{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:7px;align-items:center;text-align:left;padding:5px 8px;min-width:0;border-left:3px solid var(--c,#555)}
+.src kbd{grid-row:1/3}
+.src b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.src small{color:var(--mute);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pgmrow .src.on{background:var(--pgm);border-color:var(--pgm);color:#fff}
+.pvwrow .src.on{background:var(--pvw);border-color:var(--pvw);color:#04220f}
+.src.on small{color:inherit;opacity:.85}
+.src.on kbd{background:rgba(0,0,0,.25);border-color:rgba(0,0,0,.35);color:inherit}
+.trans{grid-column:3;grid-row:1/3;display:flex;flex-direction:column;gap:6px;justify-content:center;min-width:118px}
+.tbtn{font-weight:800;letter-spacing:.06em;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px}
+#btnCut:not(:disabled):hover{border-color:var(--pgm)} #btnAuto:not(:disabled):hover{border-color:var(--accent)}
+.tbtn:disabled{opacity:.45;cursor:default}
+.fade{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:12px}
+.fade select{padding:2px 4px;font-size:12px;flex:1}
+.src.hit,.tbtn.hit{animation:hit .25s ease-out}
+@keyframes hit{from{transform:scale(.94);filter:brightness(1.5)}to{transform:none;filter:none}}
+@media (prefers-reduced-motion:reduce){.src.hit,.tbtn.hit{animation:none}}
+.mixstat{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.mixstat #mixStat{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mixstat label.check{margin:0!important;white-space:nowrap}
+
+/* bande de montage */
+.edl{grid-column:1/-1;height:8px;margin-top:-4px;background:#0a0c10;border-radius:3px;position:relative;overflow:hidden}
+#edlSegs{position:absolute;inset:0}
+#edlSegs i{position:absolute;top:0;bottom:0;border-right:1px solid #0a0c10;opacity:.9}
+
+/* dialogues */
+.modenote{background:#3a2a08;color:#ffd58a;border:1px solid #6b4d12;border-radius:6px;padding:7px 10px;font-size:13px;margin:0 0 8px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+fieldset:disabled{opacity:.5}
+.welcome{width:min(760px,94vw)}
+.welcome .lead{margin:0 0 12px;color:var(--mute)}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.choice{display:flex;flex-direction:column;gap:8px;align-items:flex-start;text-align:left;padding:16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);line-height:1.45}
+.choice:hover,.choice:focus-visible{border-color:var(--accent);background:#232835}
+.choice b{font-size:17px}
+.choice .tag{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);margin-top:-6px}
+.choice small{color:var(--mute)}
+table.keys{border-collapse:collapse;width:100%}
+table.keys td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13.5px}
+table.keys td:first-child{white-space:nowrap;width:1%;padding-right:14px}
+
+@media (max-width:1250px){ .mixview{grid-template-columns:1fr 1fr} }
+@media (max-width:760px){ .choices,.mixview{grid-template-columns:1fr} }
+/* mélangeur dans une colonne étroite (PC portable) : boutons CUT / FONDU sous les deux rangées */
+.mixer{container-type:inline-size}
+@container (max-width:620px){
+  .buses{grid-template-columns:auto 1fr}
+  .trans{grid-column:1/-1;grid-row:auto;flex-direction:row;align-items:center}
+  .trans .tbtn{flex:1}
+  .src small{display:none}
+}

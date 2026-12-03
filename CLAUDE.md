@@ -16,7 +16,7 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 - Il copie son propre **CasparCG Server 2.5.1** dans `RegieSim\casparcg\` : c'est le moteur de sortie SDI.
 
 ## Architecture
-- `main.go`, `caspar.go`, `show.go`, `render.go`, `perf.go`, `os_*.go` : un exécutable Go (bibliothèque
+- `main.go`, `caspar.go`, `show.go`, `render.go`, `perf.go`, `mixer.go`, `os_*.go` : un exécutable Go (bibliothèque
   standard seulement) qui sert l'interface web, pilote CasparCG en AMCP et déroule l'émission.
   - `caspar.go` : écrit `regiesim.config` (sorties DeckLink déclarées dans le XML avec leur tampon), lance
     CasparCG, vérifie les sorties. La carte n'est **jamais** reconfigurée (pas de duplex).
@@ -44,7 +44,15 @@ d'exécution (Déroulement, Ressources, Superviseur qui les note sur 10).
 - Essai local sans Windows : `REGIESIM_DIR=<dossier avec medias/> REGIESIM_NOBROWSER=1 build/regiesim-linux`,
   puis http://127.0.0.1:8090/ ; `cam.html?id=1&t=24&tier=3` affiche une caméra sans serveur.
 
-## État (2 décembre 2026)
+## État (3 décembre 2026)
+- Version 1.7 : mode de sortie `output_mode` (`sdi` | `local` | "" = pas encore choisi → fenêtre d'accueil),
+  sélecteur « Sortie » dans l'en-tête. En `local` (« Sur cet écran ») CasparCG n'est pas lancé (état `off`) ;
+  l'interface montre PRÉPARATION + ANTENNE au-dessus des 4 sources, mélangeur logiciel (`mixer.go`,
+  `/api/mixer`, `/api/mode`) : touches 1-4 = antenne (e.code, donc AZERTY sans Maj), rangée A Z E R (KeyQ..R)
+  = préparation, Entrée = CUT, F = fondu (`fade_ms`). Bande de montage sous la barre de temps,
+  commutations dans `logs/realisation.csv`. Aperçus rendus à 960x540 puis adaptés (1280/960/640) au coût mesuré.
+  configVersion 7 (un config.json existant passe en `sdi` : rien ne change en régie).
+  Vérifié ici seulement (Chromium en rendu logiciel, 1920x1080 et 1366x680) ; jamais essayé sous Windows.
 - Version 1.6 (football) : entrée des joueurs (66 s avant le coup d'envoi), ralentis sans volet (image figée
   1 s au début et à la fin, la transition est faite au mélangeur), commentaires (57 phrases Eleven v4 via Higgsfield,
   voix « Andre » et « Julian », `content/commentaire/`, `medias/COMMENTAIRE`, couche 24, `footcomment.go`),

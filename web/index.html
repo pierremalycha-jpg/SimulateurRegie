@@ -10,6 +10,11 @@
 <header>
   <div class="brand"><span class="dot"></span>RégieSim <small>simulateur de plateau</small></div>
   <label class="scen">Émission <select id="scenario"></select></label>
+  <div class="modesw" role="radiogroup" aria-label="Sortie des images">
+    <span class="lbl" aria-hidden="true">Sortie</span>
+    <button id="modeSdi" type="button" role="radio" aria-checked="false" title="Les 4 sources sortent en SDI (carte DeckLink + CasparCG) vers le mélangeur de la régie">Régie SDI</button>
+    <button id="modeLocal" type="button" role="radio" aria-checked="false" title="Sans équipement : les 4 sources s'affichent ici et l'on réalise au clavier (touches 1 à 4)">Sur cet écran</button>
+  </div>
   <div class="spacer"></div>
   <div id="outs" class="outs" title="État des sorties SDI"></div>
   <div id="agentsBadge" class="pill" hidden></div>
@@ -19,21 +24,34 @@
   <button id="btnLog" class="ghost">Journal</button>
   <button id="btnQuit" class="ghost danger">Quitter</button>
 </header>
-<div id="banner" class="banner" hidden></div>
+<div id="banner" class="banner" hidden><span id="bannerText"></span><button id="bannerAct" type="button" hidden></button></div>
 
 <main>
   <section class="left">
+    <div class="mixview" id="mixView" hidden>
+      <figure class="big pvw" id="pvwFig">
+        <canvas id="pvwCanvas" width="960" height="540"></canvas>
+        <figcaption><span class="bustag">Préparation</span><span id="pvwCap" class="cap">—</span></figcaption>
+      </figure>
+      <figure class="big pgm" id="pgmFig" title="Double-clic : plein écran">
+        <canvas id="pgmCanvas" width="960" height="540"></canvas>
+        <figcaption><span class="bustag"><i></i>Antenne</span><span id="pgmCap" class="cap">—</span><span id="pgmSince" class="since" title="Durée du plan à l'antenne"></span>
+          <button id="btnFull" type="button" class="ghost small" title="Afficher l'antenne en plein écran (Échap pour revenir)">Plein écran</button></figcaption>
+      </figure>
+    </div>
     <div class="monitors">
       <figure class="mon" data-cam="1"><canvas width="640" height="360"></canvas><figcaption><b>CAM 1</b> Large</figcaption></figure>
       <figure class="mon" data-cam="2"><canvas width="640" height="360"></canvas><figcaption><b>CAM 2</b> Champ</figcaption></figure>
       <figure class="mon" data-cam="3"><canvas width="640" height="360"></canvas><figcaption><b>CAM 3</b> Contre-champ</figcaption></figure>
       <figure class="mon" data-cam="4" hidden><canvas width="640" height="360"></canvas><figcaption><b>CAM 4</b> Bord terrain / banc</figcaption></figure>
-      <figure class="mon media" id="monMedia"><video id="mediaVideo" muted playsinline preload="auto"></video><div id="mediaTag" class="tag">—</div><figcaption><b>MÉDIA</b> <span id="mediaName">aucun clip</span></figcaption></figure>
+      <figure class="mon media" id="monMedia"><video id="mediaVideo" muted playsinline preload="auto"></video><div id="mediaTag" class="tag">—</div><figcaption><kbd class="key">4</kbd><b>MÉDIA</b> <span id="mediaName">aucun clip</span></figcaption></figure>
     </div>
 
+    <button id="stageBar" type="button" class="stagebar" hidden><span id="stageBarTxt">Plan du plateau et réglages des caméras</span> <span class="go">Afficher</span></button>
     <div class="stage">
       <div class="plan-wrap">
-        <div class="panel-title"><span id="planTitle">Plan du plateau</span> <span class="hint" id="planHint">Glisser une caméra pour la déplacer, glisser son point de visée pour la cadrer.</span></div>
+        <div class="panel-title"><span id="planTitle">Plan du plateau</span> <span class="hint" id="planHint">Glisser une caméra pour la déplacer, glisser son point de visée pour la cadrer.</span>
+          <button id="btnStage" type="button" class="ghost small" hidden title="Laisser plus de place aux écrans">Masquer</button></div>
         <svg id="plan" viewBox="-6.9 -4.5 13.8 12.9" preserveAspectRatio="xMidYMid meet"></svg>
         <svg id="pitchmap" viewBox="-62 -46 124 104" preserveAspectRatio="xMidYMid meet" hidden></svg>
         <div id="warn180" class="warn" hidden>Une caméra a franchi la ligne des 180° : les regards ne raccorderont plus.</div>
@@ -63,6 +81,7 @@
           <button data-size="3.4">Large</button><button data-size="1.25">Taille</button><button data-size="0.8">Poitrine</button><button data-size="0.45">Gros plan</button></div>
         <button id="btnReset" class="ghost wide">Replacer les 3 caméras par défaut</button>
         </div>
+        <div id="sdiTools">
         <div class="panel-title" style="margin-top:14px">Contrôle des liaisons</div>
         <label class="check"><input type="checkbox" id="ckBars"> Mire de barres + 1 kHz sur les 4 sorties</label>
         <label class="check"><input type="checkbox" id="ckIdent"> Identification des sources à l'image</label>
@@ -73,6 +92,7 @@
         <div class="value" id="renderInfo">—</div>
         <div class="panel-title" style="margin-top:14px">Agents <span class="hint">notés sur 10 par le superviseur</span></div>
         <div id="agents" class="agents"></div>
+        </div>
       </aside>
     </div>
   </section>
@@ -85,12 +105,28 @@
         <button id="btnStop">■ Remise à zéro</button>
       </div>
       <div id="bar" class="bar"><div id="barSegs"></div><div id="barPos"></div></div>
+      <div id="edl" class="edl" hidden title="Bande de montage : ce qui est passé à l'antenne"><div id="edlSegs"></div></div>
       <div class="now">
         <div id="nowWho" class="who">Plateau en attente</div>
         <div id="nowText" class="text">Les caméras tournent : vous pouvez régler le plateau et vérifier vos sources.</div>
         <div id="nextMedia" class="next"></div>
         <div id="nowComm" class="comm"></div>
       </div>
+    </div>
+
+    <div class="mixer" id="mixerPanel" hidden>
+      <div class="panel-title">Mélangeur <span class="hint" id="mixHint">Touches 1 à 4 : passer une source à l'antenne</span>
+        <button id="btnKeys" type="button" class="ghost small">Raccourcis clavier</button></div>
+      <div class="buses">
+        <div class="busrow pgmrow"><span class="buslbl">Antenne</span><div class="busbtns" id="busPgm"></div></div>
+        <div class="busrow pvwrow"><span class="buslbl">Prépa</span><div class="busbtns" id="busPvw"></div></div>
+        <div class="trans">
+          <button id="btnCut" type="button" class="tbtn" title="Échange préparation et antenne (touche Entrée)">CUT <kbd>Entrée</kbd></button>
+          <button id="btnAuto" type="button" class="tbtn" title="Fondu enchaîné de l'antenne vers la préparation (touche F)">FONDU <kbd>F</kbd></button>
+          <label class="fade">Durée <select id="fadeSel"><option value="500">0,5 s</option><option value="1000">1 s</option><option value="1500">1,5 s</option><option value="2000">2 s</option><option value="3000">3 s</option></select></label>
+        </div>
+      </div>
+      <div class="mixstat"><span id="mixStat">—</span><label class="check mute"><input type="checkbox" id="ckSound" checked> Son de l'émission</label></div>
     </div>
 
     <div class="conducteur">
@@ -100,7 +136,7 @@
     </div>
 
     <div class="mediaplayer" id="mediaPanel">
-      <div class="panel-title">Lecteur média (sortie 4) <span class="hint">Lancement manuel hors conducteur.</span></div>
+      <div class="panel-title">Lecteur média (<span id="mediaOut">sortie 4</span>) <span class="hint">Lancement manuel hors conducteur.</span></div>
       <div id="clips" class="clips"></div>
     </div>
   </section>
@@ -109,6 +145,8 @@
 <dialog id="dlgSettings">
   <form method="dialog">
     <h2>Réglages</h2>
+    <p class="modenote" id="sModeNote" hidden>Mode « Sur cet écran » : les réglages ci-dessous ne servent qu'en mode « Régie SDI » (sélecteur « Sortie » en haut de l'écran).</p>
+    <fieldset id="sdiFields">
     <label class="row">Dossier de CasparCG <input id="sCaspar" type="text" placeholder="automatique (sous-dossier « casparcg »)"></label>
     <div class="grid4" id="sOutputs"></div>
     <p class="help">Choisissez le connecteur de la carte pour chaque flux (DeckLink Duo 2 : les périphériques 1, 2, 3, 4 sortent sur les connecteurs SDI 1, 3, 2, 4).
@@ -123,6 +161,7 @@
     <label class="row">Tampon de sortie SDI (images) <input id="sBuffer" type="number" min="2" max="25" step="1"> <span class="help" style="margin:0">plus grand = plus fluide, mais plus de retard</span></label>
     <label class="row">Moteur graphique de CasparCG <select id="sAngle"><option value="">Automatique</option><option value="d3d11">Direct3D 11</option></select></label>
     <label class="row">Avance du son (ms) <input id="sLead" type="number" min="-200" max="400" step="10"></label>
+    </fieldset>
     <menu>
       <button value="cancel" class="ghost">Annuler</button>
       <button id="sSave" value="ok" class="primary">Enregistrer et relancer CasparCG</button>
@@ -135,6 +174,42 @@
     <h2>Journal</h2>
     <pre id="logText"></pre>
     <menu><button id="logRefresh" type="button" class="ghost">Actualiser</button><button id="btnDiag" type="button" class="ghost" title="Ouvre la fenêtre de diagnostic de CasparCG : images en retard ou perdues sur chaque sortie">Diagnostic CasparCG</button><button id="btnRestart" type="button">Relancer CasparCG</button><button value="ok" class="primary">Fermer</button></menu>
+  </form>
+</dialog>
+
+<dialog id="dlgWelcome" class="welcome">
+  <form method="dialog">
+    <h2>Bienvenue dans RégieSim</h2>
+    <p class="lead">Comment allez-vous utiliser le simulateur sur ce PC ?</p>
+    <div class="choices">
+      <button value="local" class="choice">
+        <b>Sur cet écran</b><span class="tag">sans équipement</span>
+        <span>Les 4 sources s'affichent ici, avec une sortie « Antenne ». On réalise au clavier : touches <kbd>1</kbd> à <kbd>4</kbd> pour passer une source à l'antenne, préparation et fondu comme sur un mélangeur.</span>
+        <small>Salle informatique, préparation d'un cours, PC portable.</small>
+      </button>
+      <button value="sdi" class="choice">
+        <b>Vers la régie</b><span class="tag">sorties SDI</span>
+        <span>Carte DeckLink et CasparCG : les 4 sources sortent en SDI vers le mélangeur de la régie, où les élèves réalisent.</span>
+        <small>PC de la régie (vMix fermé).</small>
+      </button>
+    </div>
+    <p class="help">Vous pourrez changer à tout moment avec le sélecteur « Sortie », en haut de l'écran.</p>
+  </form>
+</dialog>
+
+<dialog id="dlgKeys">
+  <form method="dialog">
+    <h2>Raccourcis clavier du mélangeur</h2>
+    <table class="keys">
+      <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Passer la source à l'antenne (coupe franche). Touches du haut du clavier ou pavé numérique.</td></tr>
+      <tr><td id="kPvw"><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd></td><td>Mettre la source 1, 2, 3 ou 4 en préparation (la rangée juste en dessous des chiffres).</td></tr>
+      <tr><td><kbd>Entrée</kbd></td><td>CUT : la préparation passe à l'antenne (les deux s'échangent).</td></tr>
+      <tr><td><kbd>F</kbd></td><td>FONDU : fondu enchaîné vers la préparation (durée réglable).</td></tr>
+      <tr><td><kbd>Espace</kbd></td><td>Lancer, mettre en pause, reprendre l'émission.</td></tr>
+      <tr><td>Souris</td><td>Clic sur une petite image : préparation. Double-clic : antenne. Double-clic sur l'antenne : plein écran (<kbd>Échap</kbd> pour revenir).</td></tr>
+    </table>
+    <p class="help">Toutes les commutations de l'émission sont notées dans « logs\realisation.csv » (ouvrable avec Excel), et dessinées sous la barre de temps : c'est la bande de montage.</p>
+    <menu><button value="ok" class="primary">Fermer</button></menu>
   </form>
 </dialog>
 

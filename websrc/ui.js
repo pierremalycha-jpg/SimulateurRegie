@@ -15,6 +15,7 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, parent) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.append(e); return e; };
 const mmss = (t) => { t = Math.max(0, Math.round(t)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 const CAMCOL = { 1: '#ffd23f', 2: '#3fd9c4', 3: '#ff7ad1', 4: '#9fe870' };
+const MEDIACOL = '#a989ff'; // source 4 du plateau (lecteur média)
 const FEED = { cam1: 'CAM 1', cam2: 'CAM 2', cam3: 'CAM 3', media: 'MÉDIA' };
 const SDI = { 1: 1, 2: 3, 3: 2, 4: 4 }; // DeckLink Duo 2 : périphérique -> connecteur
 const TIER = ['1080p à 50 images/s, contours lissés', '1080p à 50 images/s', '1080p à 25 images/s, contours lissés', '1080p à 25 images/s', '720p à 25 images/s', '540p à 25 images/s'];
@@ -22,9 +23,13 @@ const TIER = ['1080p à 50 images/s, contours lissés', '1080p à 50 images/s', 
 let state = null, scenario = null, scenarioKey = '', layout = null, sel = 2;
 let dragging = null, localEdit = 0, dirty = false;
 let listen = null; // null = automatique (écoute si CasparCG absent)
+let local = false;  // mode « Sur cet écran » : pas de SDI, mélangeur au clavier dans l'interface
+let soundOn = true; // mode « Sur cet écran » : son de l'émission sur ce PC
+const wantListen = () => (local ? soundOn : listen === null ? state.caspar.state !== 'ready' : listen);
 
 // ---------- moniteurs 3D ----------
 const glCanvas = document.createElement('canvas'); glCanvas.width = 640; glCanvas.height = 360;
+let glW = 640, glH = 360; // définition des aperçus (plus grande en mode « Sur cet écran », pour l'antenne)
 let renderer = null, studio = null;
 try {
   renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true });
@@ -33,7 +38,12 @@ try {
   glCanvas.addEventListener('webglcontextrestored', () => studio.attachRenderer(renderer));
 } catch (e) { console.error(e); }
 const monitors = [...document.querySelectorAll('.mon[data-cam]')].map((f) => ({ id: +f.dataset.cam, fig: f, ctx: f.querySelector('canvas').getContext('2d'), cap: f.querySelector('figcaption') }));
-monitors.forEach((m) => m.fig.addEventListener('click', () => select(m.id)));
+monitors.forEach((m) => {
+  m.fig.addEventListener('click', () => { if (local) mixDo('pvw', m.id); if (m.id <= 3) select(m.id); });
+  m.fig.addEventListener('dblclick', () => { if (local) mixDo('pgm', m.id); });
+});
+$('#monMedia').addEventListener('click', () => { if (local) mixDo('pvw', 4); });
+$('#monMedia').addEventListener('dblclick', () => { if (local) mixDo('pgm', 4); });
 
 // stade (football) : son propre rendu, créé seulement si l'on choisit le football
 let foot = false, fstadium = null, frenderer = null;
@@ -42,7 +52,7 @@ function ensureStadium() {
   if (fstadium) return true;
   try {
     frenderer = new THREE.WebGLRenderer({ canvas: fCanvas, antialias: true, preserveDrawingBuffer: true });
-    frenderer.setPixelRatio(1); frenderer.setSize(640, 360, false);
+    frenderer.setPixelRatio(1); frenderer.setSize(glW, glH, false);
     fstadium = new Stadium(); fstadium.attachRenderer(frenderer);
     fCanvas.addEventListener('webglcontextrestored', () => fstadium.attachRenderer(frenderer));
   } catch (e) { console.error(e); return false; }
@@ -52,6 +62,7 @@ function ensureStadium() {
 let lastDraw = 0, mapTick = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (local) return frameLocal(now);
   const live3d = state && state.caspar.state === 'ready'; // CasparCG calcule déjà les caméras : on ménage la carte graphique
   // l'agent « Ressources » peut espacer les aperçus si le PC est chargé
   // football : 4 aperçus de stade complets ; on les espace davantage quand CasparCG calcule déjà les sorties
@@ -73,6 +84,7 @@ function frame(now) {
 // habillage réduit sur les moniteurs de l'interface (le vrai est incrusté par les pages caméra)
 function miniHud(ctx, id, t) {
   const md = fstadium.md, on = !state.foot || state.foot.hud !== false;
+  ctx.save(); ctx.scale(ctx.canvas.width / 640, ctx.canvas.height / 360);
   ctx.font = '700 15px "Segoe UI", Arial, sans-serif'; ctx.textBaseline = 'middle';
   if (on) {
     const h = hudModel(md, t), txt = `${h.teams[0].short} ${h.score[0]}-${h.score[1]} ${h.teams[1].short}`, clk = h.ended ? 'FIN' : h.clock;
@@ -82,6 +94,7 @@ function miniHud(ctx, id, t) {
     if (h.lower) { ctx.fillStyle = 'rgba(20,22,28,.9)'; ctx.fillRect(18, 300, 300, 34); ctx.fillStyle = h.lower.color; ctx.fillRect(18, 300, 5, 34); ctx.fillStyle = '#fff'; ctx.fillText(h.lower.title, 30, 317); }
   }
   if (id === 3) { const v = fstadium.view(3, t); if (v.replay) { ctx.fillStyle = '#c8102e'; ctx.fillRect(520, 16, 102, 24); ctx.fillStyle = '#fff'; ctx.fillText('● RALENTI', 528, 29); } }
+  ctx.restore();
 }
 
 // ---------- plan du plateau ----------
@@ -213,7 +226,7 @@ $('#ckListen').addEventListener('change', (e) => { listen = e.target.checked; if
 $('#btnPlay').addEventListener('click', () => post('/api/show', { action: state && state.show.status === 'playing' ? 'pause' : 'play' }));
 $('#btnStop').addEventListener('click', () => post('/api/show', { action: 'stop' }));
 $('#scenario').addEventListener('change', (e) => post('/api/show', { action: 'scenario', id: e.target.value }));
-document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)) { e.preventDefault(); $('#btnPlay').click(); } });
+document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#btnPlay').click(); } });
 $('#bar').addEventListener('click', (e) => {
   if (!scenario) return; const r = e.currentTarget.getBoundingClientRect(), t = (e.clientX - r.left) / r.width * scenario.duration;
   const s = [...scenario.sections].reverse().find((k) => k.start <= t); if (s) post('/api/show', { action: 'seek', t: s.start });
@@ -259,7 +272,9 @@ function tickTransport(st) {
   if (si !== curSec) {
     curSec = si;
     document.querySelectorAll('#cond .sec').forEach((e, i) => { e.classList.toggle('cur', i === si); e.classList.toggle('done', si >= 0 && i < si); });
-    const e = document.querySelector('#cond .sec.cur'); if (e) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // on fait défiler le conducteur seul (pas la colonne entière, qui peut défiler sur un petit écran)
+    const e = document.querySelector('#cond .sec.cur'), box = $('#cond');
+    if (e) { const r = e.getBoundingClientRect(), bb = box.getBoundingClientRect(); if (r.top < bb.top || r.bottom > bb.bottom) box.scrollTo({ top: box.scrollTop + r.top - bb.top - 6, behavior: 'smooth' }); }
   }
   const line = active ? scenario.items.find((l) => l.type === 'line' && t >= l.start - 0.05 && t < l.start + l.dur + 0.25) : null;
   const media = active ? scenario.items.find((m) => m.type === 'media' && t >= m.start && t < m.start + m.dur) : null;
@@ -275,8 +290,7 @@ function tickTransport(st) {
   else if (active) { const nm = scenario.items.find((m) => m.type === 'media' && m.start > t); if (nm) { const r = nm.start - t; next.textContent = `Prochain média : ${nm.title} dans ${mmss(r)}`; if (r < 6) next.classList.add('soon'); } else next.textContent = ''; }
   else next.textContent = '';
   // écoute des voix sur ce poste
-  const wantListen = listen === null ? (state.caspar.state !== 'ready') : listen;
-  if (wantListen && st.live && line && t >= line.start && voiceId !== line.id && t - line.start < line.dur - 0.2) playVoice(line, t);
+  if (wantListen() && st.live && line && t >= line.start && voiceId !== line.id && t - line.start < line.dur - 0.2) playVoice(line, t);
   if (!st.live && voiceId) stopVoice();
 }
 let voice = null, voiceId = '';
@@ -312,8 +326,7 @@ function syncMedia() {
   const src = clip && m.status !== 'idle' && /\.(mp4|webm|mov)$/i.test(clip.file) ? '/medias/' + clip.file : '';
   if (src !== mediaSrc) { mediaSrc = src; if (src) video.src = src; else { video.removeAttribute('src'); video.load(); } }
   if (!src) return;
-  const wantListen = listen === null ? (state.caspar.state !== 'ready') : listen;
-  video.muted = !wantListen;
+  video.muted = !wantListen();
   if (m.status === 'playing') {
     const pos = (serverNow() - m.epoch0) / 1000;
     if (pos > (m.dur || 1e9)) { video.pause(); return; }
@@ -336,6 +349,13 @@ async function loadScenario() {
 }
 function apply(s) {
   state = s;
+  const isLocal = s.config.output_mode === 'local';
+  if (isLocal !== local) { local = isLocal; applyModeUI(); }
+  if (s.mixer && Date.now() - mixLocalAt > 600) mix = s.mixer;
+  if (document.activeElement !== $('#fadeSel')) $('#fadeSel').value = String(s.config.fade_ms || 1000);
+  $('#modeSdi').setAttribute('aria-checked', String(s.config.output_mode === 'sdi'));
+  $('#modeLocal').setAttribute('aria-checked', String(isLocal));
+  if (!s.config.output_mode && !welcomed) { welcomed = true; if (!$('#dlgWelcome').open) $('#dlgWelcome').showModal(); }
   drawAgents(s.agents);
   drawFootPanel(s);
   if (!dragging && Date.now() - localEdit > 700) { layout = s.layout; if (studio) studio.setLayout(layout); drawCams(); drawPanel(); }
@@ -347,19 +367,22 @@ function apply(s) {
   if (listen === null) $('#ckListen').checked = s.caspar.state !== 'ready';
   // CasparCG et sorties
   const c = s.caspar, pill = $('#caspar'), banner = $('#banner');
-  const label = { ready: 'CasparCG prêt', starting: 'CasparCG démarre…', absent: 'Mode démonstration (sans SDI)', stopped: 'CasparCG arrêté', error: 'CasparCG en erreur' }[c.state] || c.state;
+  const label = { ready: 'CasparCG prêt', starting: 'CasparCG démarre…', absent: 'CasparCG introuvable (pas de SDI)', stopped: 'CasparCG arrêté', error: 'CasparCG en erreur' }[c.state] || c.state;
   const allOk = c.outputs && c.outputs.length === 4 && c.outputs.every((o) => o.ok || o.device <= 0);
+  pill.hidden = local;
   pill.textContent = label; pill.title = c.message + (c.version ? ' — version ' + c.version : '');
   pill.className = 'pill ' + (c.state === 'ready' && allOk ? 'ok' : c.state === 'ready' || c.state === 'starting' || c.state === 'absent' ? 'wait' : 'bad');
-  const outs = $('#outs'); outs.textContent = '';
+  const outs = $('#outs'); outs.textContent = ''; outs.hidden = local;
   for (const o of c.outputs || []) outs.append(el('span', { class: o.ok ? 'ok' : o.device > 0 && o.msg !== 'en attente' ? 'bad' : '', text: `${FEED[o.feed] || o.feed} → ${SDI[o.device] ? 'SDI ' + SDI[o.device] : 'DeckLink ' + (o.device || '—')}`, title: `DeckLink ${o.device} — ${o.msg}` }));
-  let msg = '', bad = false;
+  let msg = '', bad = false, act = null;
   if (c.state === 'absent' || c.state === 'error' || c.state === 'stopped') { msg = c.message; bad = c.state !== 'absent'; }
   else if (c.state === 'ready' && !allOk) { msg = c.message; bad = true; }
-  if (s.vmix && c.state !== 'absent') msg = 'vMix est ouvert sur ce PC : s\'il utilise la carte DeckLink, les sorties du simulateur seront refusées. Fermez vMix, puis « Journal » → « Relancer CasparCG ». ' + msg;
-  banner.hidden = !msg; banner.textContent = msg; banner.className = 'banner' + (bad ? ' bad' : '');
+  if (s.vmix && c.state !== 'absent' && c.state !== 'off') msg = 'vMix est ouvert sur ce PC : s\'il utilise la carte DeckLink, les sorties du simulateur seront refusées. Fermez vMix, puis « Journal » → « Relancer CasparCG ». ' + msg;
+  if (local) msg = '';
+  else if (c.state === 'absent') { msg = 'CasparCG introuvable : rien ne sort en SDI. Sans carte ni CasparCG, passez en mode « Sur cet écran » pour réaliser au clavier. (Pour la régie : copier CasparCG dans le dossier « casparcg », puis « Journal » → « Relancer CasparCG ».)'; act = ['Passer en mode « Sur cet écran »', () => setMode('local')]; }
+  setBanner(msg, bad, act);
   for (const m of monitors) { const cdef = foot && s.foot ? s.foot.cams.find((k) => k.id === m.id) : layout && layout.cameras.find((k) => k.id === m.id); const fps = s.camfps && s.camfps[m.id];
-    m.cap.innerHTML = ''; m.cap.append(el('b', { text: cdef ? cdef.name : 'CAM ' + m.id }), (cdef ? cdef.role : '') + (fps ? ` · sortie ${fps} i/s` : '')); }
+    m.cap.innerHTML = ''; m.cap.append(el('kbd', { class: 'key', text: String(m.id) }), el('b', { text: cdef ? cdef.name : 'CAM ' + m.id }), (cdef ? cdef.role : '') + (fps ? ` · sortie ${fps} i/s` : '')); }
   // fluidité : cadence réellement produite par les pages caméra de CasparCG
   const r = s.render || {}, fl = (foot ? [1, 2, 3, 4] : [1, 2, 3]).map((i) => s.camfps && s.camfps[i]).filter((v) => v != null);
   const ri = $('#renderInfo');
@@ -370,8 +393,8 @@ function apply(s) {
   if (fl.length) ri.textContent = `Images/s produites : ${fl.join(' · ')} (attendu : ${want}) — rendu ${TIER[r.tier] || ''}${r.auto ? ' (automatique)' : ''}.` + (r.gpu ? ` Carte graphique : ${r.gpu}.` : '') + (r.note ? ' ' + r.note : '')
     + (igpu ? ' CasparCG utilise la puce graphique intégrée Intel : si le PC a une carte NVIDIA ou AMD, l\'imposer pour casparcg.exe dans Paramètres Windows → Système → Affichage → Graphiques (« Performances élevées »).' : '');
   ri.style.color = fl.length && Math.min(...fl) < want - 1 ? 'var(--bad)' : '';
-  if (/swiftshader|basic render|llvmpipe|software/i.test(r.gpu || '') && c.state === 'ready') { banner.hidden = false; banner.className = 'banner bad'; banner.textContent = 'CasparCG calcule l\'image sans la carte graphique (rendu logiciel) : le rendu sera limité. Essayer Réglages → Moteur graphique → Direct3D 11, et mettre à jour le pilote graphique. ' + banner.textContent; }
-  drawClips(); syncMedia();
+  if (/swiftshader|basic render|llvmpipe|software/i.test(r.gpu || '') && c.state === 'ready') setBanner('CasparCG calcule l\'image sans la carte graphique (rendu logiciel) : le rendu sera limité. Essayer Réglages → Moteur graphique → Direct3D 11, et mettre à jour le pilote graphique. ' + msg, true, null);
+  drawClips(); syncMedia(); drawMixer();
 }
 
 // ---------- note de fluidité ----------
@@ -379,7 +402,7 @@ function drawScore(p) {
   const box = $('#score'), num = $('#scoreNum'), txt = $('#scoreTxt');
   const badge = $('#scoreBadge');
   if (!p || p.score < 0) { box.className = 'score none'; num.textContent = '–'; txt.textContent = 'Fluidité : ' + (p ? p.detail : 'pas de mesure'); badge.hidden = true; return; }
-  badge.hidden = false; badge.textContent = `Fluidité ${p.score}/10`; badge.title = `${p.verdict} — ${p.detail}`; badge.className = 'pill ' + (p.score >= 9 ? 'ok' : p.score >= 7 ? 'wait' : 'bad');
+  badge.hidden = local; badge.textContent = `Fluidité ${p.score}/10`; badge.title = `${p.verdict} — ${p.detail}`; badge.className = 'pill ' + (p.score >= 9 ? 'ok' : p.score >= 7 ? 'wait' : 'bad');
   box.className = 'score ' + (p.score >= 9 ? 'ok' : p.score >= 7 ? 'mid' : 'bad');
   num.textContent = p.score;
   const sp = (p.speed || []).filter((v) => v >= 0).map((v) => v.toFixed(1));
@@ -395,6 +418,8 @@ $('#btnSettings').addEventListener('click', () => {
   $('#sDevices').textContent = (state.caspar.devices || []).length ? 'Cartes vues par CasparCG : ' + state.caspar.devices.join(' · ') : '';
   $('#sEmbedded').checked = c.embedded_audio; $('#sVoice').value = c.voice_output || 'media';
   $('#sSysAudio').checked = c.system_audio; $('#sScreen').checked = c.screen_preview; $('#sQuality').value = c.quality || 'auto'; $('#sLead').value = c.audio_lead_ms;
+  $('#sModeNote').hidden = !local; $('#sdiFields').disabled = local;
+  $('#sSave').textContent = local ? 'Enregistrer' : 'Enregistrer et relancer CasparCG';
   $('#dlgSettings').showModal();
 });
 $('#dlgSettings').addEventListener('close', async (e) => {
@@ -403,15 +428,15 @@ $('#dlgSettings').addEventListener('close', async (e) => {
     embedded_audio: $('#sEmbedded').checked, voice_output: $('#sVoice').value, system_audio: $('#sSysAudio').checked, screen_preview: $('#sScreen').checked,
     quality: $('#sQuality').value, audio_lead_ms: +$('#sLead').value || 0,
     outputs: state.config.outputs.map((o, i) => ({ feed: o.feed, device: +document.querySelector(`#sOutputs select[data-i="${i}"]`).value })) };
-  await post('/api/config', c); await post('/api/caspar', { action: 'restart' });
+  await post('/api/config', c); if (!local) await post('/api/caspar', { action: 'restart' });
 });
 const loadLog = async () => { $('#logText').textContent = await (await fetch('/api/log')).text(); const p = $('#logText'); p.scrollTop = p.scrollHeight; };
-$('#btnLog').addEventListener('click', () => { $('#dlgLog').showModal(); loadLog(); });
+$('#btnLog').addEventListener('click', () => { $('#btnDiag').disabled = $('#btnRestart').disabled = local; $('#dlgLog').showModal(); loadLog(); });
 $('#logRefresh').addEventListener('click', loadLog);
 $('#btnDiag').addEventListener('click', () => post('/api/caspar', { action: 'diag' }));
 $('#btnRestart').addEventListener('click', async () => { await post('/api/caspar', { action: 'restart' }); setTimeout(loadLog, 1500); });
 $('#btnQuit').addEventListener('click', async () => {
-  if (!confirm('Arrêter le simulateur et couper les sorties SDI ?')) return;
+  if (!confirm(local ? 'Arrêter le simulateur ?' : 'Arrêter le simulateur et couper les sorties SDI ?')) return;
   await fetch('/api/quit').catch(() => {});
   document.body.innerHTML = '<p style="padding:40px;font-size:18px">Simulateur arrêté. Vous pouvez fermer cette fenêtre.</p>'; setTimeout(() => window.close(), 600);
 });
@@ -452,6 +477,7 @@ function applyFootUI() {
   $('#planHint').textContent = f ? 'En direct : joueurs, ballon et ce que cadre chaque caméra.' : 'Glisser une caméra pour la déplacer, glisser son point de visée pour la cadrer.';
   if (f) buildPitchMap();
   if (!f) stopFootAudio();
+  busKey = ''; drawMixer(); applyStage();
 }
 
 $('#btnNewMatch').addEventListener('click', () => post('/api/foot', { action: 'new' }));
@@ -599,7 +625,7 @@ function buildFootSounds() {
 }
 function stopFootAudio() { if (amb) { amb.pause(); amb = null; } }
 function footAudio(st, t) {
-  const want = (listen === null ? state.caspar.state !== 'ready' : listen) && st.live;
+  const want = wantListen() && st.live;
   if (!want) { stopFootAudio(); fSoundT = t; return; }
   if (!amb) { amb = new Audio('/medias/FOOT/FOULE.wav'); amb.loop = true; amb.volume = 0.8; amb.play().catch(() => {}); }
   if (fSoundT >= 0 && t > fSoundT) for (const s of fSounds) if (s.t > fSoundT && s.t <= t && t - s.t < 1) new Audio(s.path || `/medias/FOOT/${s.f}.wav`).play().catch(() => {});
@@ -621,6 +647,234 @@ function drawAgents(ag) {
   }
   box.append(el('div', { class: 'sup', text: ag.sup || '' }));
   const notes = [ag.dero.note, ag.res.note].filter((v) => v >= 0);
-  badge.hidden = !foot || !notes.length;
+  badge.hidden = local || !foot || !notes.length;
   if (notes.length) { const lo = Math.min(...notes); badge.textContent = `Agents ${lo}/10`; badge.title = ag.sup; badge.className = 'pill ' + (lo >= 9 ? 'ok' : lo >= 7 ? 'wait' : 'bad'); }
+}
+
+// ================= mode « Sur cet écran » : mélangeur au clavier =================
+// Sans carte SDI ni mélangeur : l'interface montre une sortie PRÉPARATION et une sortie ANTENNE au-dessus
+// des 4 sources (comme le multiviseur d'une régie). Touches 1 à 4 : la source passe à l'antenne.
+let mix = { pgm: 1, pvw: 2, fade_from: 0, fade_at: 0, fade_ms: 1000, since: Date.now(), cuts: [{ t: 0, src: 1 }] };
+let mixLocalAt = 0, welcomed = false, busKey = '';
+const PVW_CODES = ['KeyQ', 'KeyW', 'KeyE', 'KeyR']; // rangée sous les chiffres : A Z E R (AZERTY), Q W E R (QWERTY)
+let pvwKeys = ['A', 'Z', 'E', 'R'];
+try {
+  if (navigator.keyboard && navigator.keyboard.getLayoutMap) {
+    navigator.keyboard.getLayoutMap().then((m) => { pvwKeys = PVW_CODES.map((c, i) => String(m.get(c) || pvwKeys[i]).toUpperCase()); busKey = ''; drawMixer(); drawKeysHelp(); }).catch(() => {});
+  }
+} catch (e) { /* clavier AZERTY supposé */ }
+function drawKeysHelp() { const k = $('#kPvw'); k.textContent = ''; pvwKeys.forEach((c, i) => { if (i) k.append(' '); k.append(el('kbd', { text: c })); }); }
+drawKeysHelp();
+
+const pgmCtx = $('#pgmCanvas').getContext('2d'), pvwCtx = $('#pvwCanvas').getContext('2d');
+
+// ---------- changement de mode ----------
+async function setMode(m) {
+  if (!state || state.config.output_mode === m) return;
+  if (m === 'local' && state.caspar.state === 'ready' && !confirm('Passer en mode « Sur cet écran » coupe les 4 sorties SDI (CasparCG est arrêté). Continuer ?')) return;
+  try { await post('/api/mode', { mode: m }); } catch (e) { alert('Impossible de changer de mode : ' + e.message); }
+}
+$('#modeSdi').addEventListener('click', () => setMode('sdi'));
+$('#modeLocal').addEventListener('click', () => setMode('local'));
+$('#dlgWelcome').addEventListener('cancel', (e) => e.preventDefault()); // un choix est nécessaire
+$('#dlgWelcome').addEventListener('close', (e) => { const v = e.target.returnValue; if (v === 'local' || v === 'sdi') post('/api/mode', { mode: v }).catch(() => {}); });
+
+function setBanner(msg, bad, act) {
+  const b = $('#banner'), a = $('#bannerAct');
+  b.hidden = !msg; b.className = 'banner' + (bad ? ' bad' : '');
+  $('#bannerText').textContent = msg;
+  a.hidden = !act; if (act) { a.textContent = act[0]; a.onclick = act[1]; }
+}
+
+// place à l'écran : en mode « Sur cet écran », le plan du plateau peut se replier (petits écrans)
+let stageOpen = true;
+try { const v = localStorage.getItem('regiesim.plan'); stageOpen = v === null ? window.innerHeight >= 900 : v === '1'; } catch (e) { /* stockage indisponible */ }
+function applyStage() {
+  const fold = local && !stageOpen;
+  $('#stageBarTxt').textContent = foot ? 'Plan du terrain et réglages du match (nouveau match, durée, habillage, commentaires)' : 'Plan du plateau et réglages des caméras';
+  document.querySelector('.stage').hidden = fold; $('#stageBar').hidden = !fold; $('#btnStage').hidden = !local;
+}
+function toggleStage(open) { stageOpen = open; try { localStorage.setItem('regiesim.plan', open ? '1' : '0'); } catch (e) { /* sans gravité */ } applyStage(); }
+$('#btnStage').addEventListener('click', () => toggleStage(false));
+$('#stageBar').addEventListener('click', () => toggleStage(true));
+
+function applyModeUI() {
+  document.body.classList.toggle('local', local);
+  $('#mixView').hidden = !local; $('#mixerPanel').hidden = !local; $('#edl').hidden = !local;
+  $('#sdiTools').hidden = local;
+  $('#mediaOut').textContent = local ? 'source 4' : 'sortie 4';
+  if (!local) document.querySelectorAll('.onair,.onpvw').forEach((e) => e.classList.remove('onair', 'onpvw'));
+  applyStage();
+  setLocalSize(local ? lvl : -1);
+  edlKey = ''; busKey = ''; drawMixer();
+  if (local) lastSwitch = performance.now();
+}
+
+// ---------- définition des aperçus (adaptée à la puissance du PC) ----------
+const LSIZES = [[1280, 720], [960, 540], [640, 360]];
+let lvl = 1, lastSwitch = 0, costSum = 0, costN = 0, costT0 = 0, settled = false;
+function setLocalSize(k) {
+  const [w, h] = k < 0 ? [640, 360] : LSIZES[k];
+  if (w === glW && h === glH) return;
+  glW = w; glH = h;
+  if (renderer) renderer.setSize(w, h, false);
+  if (frenderer) frenderer.setSize(w, h, false);
+  for (const c of [$('#pgmCanvas'), $('#pvwCanvas')]) { c.width = w; c.height = h; }
+}
+// coût moyen d'une image : trop lent -> définition plus petite ; très à l'aise -> plus grande (une seule fois)
+function adapt(cost, now) {
+  costSum += cost; costN++;
+  if (!costT0) costT0 = now;
+  if (now - costT0 < 3000 || now - lastSwitch < 4000) return;
+  const avg = costSum / costN; costSum = 0; costN = 0; costT0 = now;
+  if (avg > 30 && lvl < LSIZES.length - 1) { lvl++; settled = true; lastSwitch = now; setLocalSize(lvl); }
+  else if (avg < 9 && lvl > 0 && !settled) { lvl--; lastSwitch = now; setLocalSize(lvl); }
+}
+
+// ---------- rendu : antenne et préparation à chaque image, les autres sources à tour de rôle ----------
+let rr = 0;
+const monFig = (id) => (id === 4 && !foot ? $('#monMedia') : monitors.find((m) => m.id === id)?.fig);
+const isGL = (id) => foot || id <= 3;
+function fadeState() {
+  const now = serverNow(), f = mix.fade_from && now < mix.fade_at + mix.fade_ms;
+  return { on: !!f, p: f ? Math.max(0, Math.min(1, (now - mix.fade_at) / mix.fade_ms)) : 1 };
+}
+function paint(ctx, img, alpha, id, t) {
+  ctx.globalAlpha = alpha;
+  if (img) ctx.drawImage(img, 0, 0, ctx.canvas.width, ctx.canvas.height);
+  else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+  if (img && foot && fstadium && fstadium.md) miniHud(ctx, id, t);
+  ctx.globalAlpha = 1;
+}
+function frameLocal(now) {
+  if (now - lastDraw < 38) return; // 25 images/s
+  lastDraw = now;
+  const c0 = performance.now();
+  const st = state ? showTime(state) : { t: 0, live: false }, fd = fadeState();
+  const fr = foot && fstadium && fstadium.md;
+  if (fr) { fstadium.setDetail((state.foot && state.foot.detail) || 0); fstadium.frame(st.t, serverNow() / 1000); }
+  else if (studio) studio.update(st.t, st.live, serverNow() / 1000);
+  const list = [], add = (id) => { if (id >= 1 && id <= 4 && !list.includes(id)) list.push(id); };
+  if (fd.on) add(mix.fade_from);
+  add(mix.pgm); add(mix.pvw);
+  const others = [1, 2, 3, 4].filter((id) => !list.includes(id) && (foot || id !== 4) && isGL(id));
+  if (others.length) add(others[rr++ % others.length]);
+  for (const id of list) {
+    let img = null;
+    if (isGL(id)) {
+      if (fr) { fstadium.render(frenderer, id); img = fCanvas; } else if (studio && !foot) { studio.render(renderer, id); img = glCanvas; }
+      const m = monitors.find((k) => k.id === id); if (m && img) { m.ctx.drawImage(img, 0, 0, 640, 360); if (fr) miniHud(m.ctx, id, st.t); }
+    } else if (mediaSrc && video.readyState >= 2) img = video; // source 4 du plateau : le lecteur média
+    if (id === mix.pvw) paint(pvwCtx, img, 1, id, st.t);
+    if (fd.on && id === mix.fade_from) paint(pgmCtx, img, 1, id, st.t);
+    if (id === mix.pgm) paint(pgmCtx, img, fd.on ? fd.p : 1, id, st.t);
+  }
+  if (fr && mapTick++ % 3 === 0) drawPitchMap(st.t);
+  tickTransport(st);
+  drawEdl(st);
+  if (state && document.visibilityState === 'visible') adapt(performance.now() - c0, now);
+}
+
+// ---------- commandes ----------
+function flash(sel) { const b = document.querySelector(sel); if (!b) return; b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }
+function mixDo(act, src) {
+  if (!local) return;
+  const m = { ...mix }, now = serverNow(), fd = fadeState();
+  if (fd.on) m.fade_from = 0; // une nouvelle commande termine le fondu en cours
+  const before = m.pgm;
+  if (act === 'pgm') { m.pgm = src; flash(`#busPgm [data-src="${src}"]`); }
+  else if (act === 'pvw') { m.pvw = src; flash(`#busPvw [data-src="${src}"]`); }
+  else if (act === 'cut' || act === 'fondu') {
+    flash(act === 'cut' ? '#btnCut' : '#btnAuto');
+    if (m.pvw === m.pgm) return;
+    if (act === 'fondu') { m.fade_from = m.pgm; m.fade_at = now; m.fade_ms = +$('#fadeSel').value || 1000; }
+    [m.pgm, m.pvw] = [m.pvw, m.pgm];
+  }
+  if (m.pgm !== before) {
+    m.since = now;
+    // bande de montage mise à jour tout de suite (le serveur confirme dans la foulée)
+    const active = state && state.show.status !== 'idle', t = active ? showTime(state).t : 0;
+    m.cuts = active ? [...(mix.cuts || []).filter((c) => c.t < t - 0.001), { t, src: m.pgm, kind: act === 'fondu' ? 'fondu' : 'cut' }] : [{ t: 0, src: m.pgm, kind: 'cut' }];
+  }
+  mix = m; mixLocalAt = Date.now(); drawMixer();
+  post('/api/mixer', { action: act, src }).catch(() => {});
+}
+document.addEventListener('keydown', (e) => {
+  if (!local || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
+  const d = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+  if (d) { e.preventDefault(); if (!e.repeat) mixDo('pgm', +d[1]); return; }
+  const k = PVW_CODES.indexOf(e.code);
+  if (k >= 0) { e.preventDefault(); if (!e.repeat) mixDo('pvw', k + 1); return; }
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (!e.repeat) mixDo('cut'); return; }
+  if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat) mixDo('fondu'); }
+});
+const noFocus = (b) => b.addEventListener('pointerdown', (e) => e.preventDefault()); // la souris ne vole pas le clavier
+for (const b of [$('#btnCut'), $('#btnAuto')]) noFocus(b);
+$('#btnCut').addEventListener('click', () => mixDo('cut'));
+$('#btnAuto').addEventListener('click', () => mixDo('fondu'));
+$('#fadeSel').addEventListener('change', (e) => { post('/api/mixer', { fade_ms: +e.target.value }).catch(() => {}); e.target.blur(); });
+$('#ckSound').addEventListener('change', (e) => { soundOn = e.target.checked; if (!soundOn) { stopVoice(); stopFootAudio(); } e.target.blur(); });
+$('#btnKeys').addEventListener('click', () => $('#dlgKeys').showModal());
+function fullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else $('#pgmFig').requestFullscreen().catch(() => {});
+}
+$('#btnFull').addEventListener('click', (e) => { e.stopPropagation(); fullscreen(); });
+$('#pgmFig').addEventListener('dblclick', fullscreen);
+
+// ---------- affichage du mélangeur ----------
+function srcInfo(id) {
+  if (foot && state && state.foot) { const c = state.foot.cams.find((k) => k.id === id); return { name: c ? c.name : 'CAM ' + id, role: c ? c.role : '' }; }
+  if (id === 4) return { name: 'MÉDIA', role: state && state.media.clip ? state.media.clip : 'lecteur' };
+  const c = layout && layout.cameras.find((k) => k.id === id); return { name: c ? c.name : 'CAM ' + id, role: c ? c.role : '' };
+}
+const srcColor = (id) => (id === 4 && !foot ? MEDIACOL : CAMCOL[id]);
+function drawBuses() {
+  const key = [foot, pvwKeys.join(''), layout ? layout.cameras.map((c) => c.role).join() : ''].join('|');
+  if (key === busKey) return; busKey = key;
+  for (const [box, bus] of [[$('#busPgm'), 'pgm'], [$('#busPvw'), 'pvw']]) {
+    box.textContent = '';
+    for (const id of [1, 2, 3, 4]) {
+      const i = srcInfo(id), b = el('button', { type: 'button', class: 'src', 'data-src': id, style: `--c:${srcColor(id)}`, title: (bus === 'pgm' ? 'À l\'antenne' : 'En préparation') + ` : ${i.name} (touche ${bus === 'pgm' ? id : pvwKeys[id - 1]})` },
+        el('kbd', { text: bus === 'pgm' ? String(id) : pvwKeys[id - 1] }), el('b', { text: i.name }), el('small', { text: id === 4 && !foot ? 'lecteur' : i.role }));
+      noFocus(b); b.addEventListener('click', () => mixDo(bus, id));
+      box.append(b);
+    }
+  }
+  $('#mixHint').textContent = `Touches 1 à 4 : à l'antenne · ${pvwKeys.join(' ')} : préparation`;
+}
+function drawMixer() {
+  if (!local) return;
+  drawBuses();
+  for (const b of document.querySelectorAll('#busPgm .src')) b.classList.toggle('on', +b.dataset.src === mix.pgm);
+  for (const b of document.querySelectorAll('#busPvw .src')) b.classList.toggle('on', +b.dataset.src === mix.pvw);
+  for (const id of [1, 2, 3, 4]) { const f = monFig(id); if (f) { f.classList.toggle('onair', id === mix.pgm); f.classList.toggle('onpvw', id === mix.pvw && id !== mix.pgm); } }
+  const p = srcInfo(mix.pgm), v = srcInfo(mix.pvw);
+  $('#pgmCap').textContent = ''; $('#pgmCap').append(el('b', { text: p.name }), ' ' + p.role);
+  $('#pvwCap').textContent = ''; $('#pvwCap').append(el('b', { text: v.name }), ' ' + v.role);
+  $('#pgmFig').style.setProperty('--c', srcColor(mix.pgm)); $('#pvwFig').style.setProperty('--c', srcColor(mix.pvw));
+  $('#btnCut').disabled = $('#btnAuto').disabled = mix.pvw === mix.pgm;
+}
+
+// ---------- bande de montage (sous la barre de temps) et état de l'antenne ----------
+let edlKey = '';
+function drawEdl(st) {
+  if (!scenario || !state) return;
+  const dur = scenario.duration, cuts = mix.cuts || [], active = state.show.status !== 'idle', t = Math.min(st.t, dur);
+  const key = JSON.stringify(cuts) + foot + active;
+  const box = $('#edlSegs');
+  if (key !== edlKey) {
+    edlKey = key; box.textContent = '';
+    if (active) cuts.forEach((c, i) => {
+      const end = i + 1 < cuts.length ? cuts[i + 1].t : null, nm = srcInfo(c.src).name;
+      box.append(el('i', { style: `left:${c.t / dur * 100}%;background:${srcColor(c.src)}`, title: `${nm} — de ${mmss(c.t)}` + (end != null ? ` à ${mmss(end)} (${Math.max(0, end - c.t).toFixed(1)} s)` : '') + (c.kind === 'fondu' ? ' · fondu' : ''), 'data-end': end == null ? '' : end }));
+    });
+  }
+  for (const s of box.children) { const a = parseFloat(s.style.left) / 100 * dur, e = s.dataset.end === '' ? t : +s.dataset.end; s.style.width = Math.max(0, (e - a) / dur * 100) + '%'; }
+  // depuis combien de temps la source est à l'antenne (temps de l'émission si elle tourne)
+  const last = cuts[cuts.length - 1], since = active && last ? Math.max(0, t - last.t) : (serverNow() - mix.since) / 1000;
+  const n = active ? Math.max(0, cuts.length - 1) : 0;
+  $('#mixStat').textContent = `À l'antenne : ${srcInfo(mix.pgm).name} depuis ${mmss(since)} · ${n} commutation${n > 1 ? 's' : ''} · aperçu ${glW}×${glH}`;
+  $('#pgmSince').textContent = mmss(since);
 }

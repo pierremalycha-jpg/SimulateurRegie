@@ -38,7 +38,7 @@ type Caspar struct {
 	app *App
 	mu  sync.Mutex
 
-	state   string // absent | starting | ready | stopped | error
+	state   string // absent | starting | ready | stopped | error | off (mode « sur cet écran »)
 	message string
 	version string
 	exe     string
@@ -322,12 +322,19 @@ func (c *Caspar) start() {
 	c.version = ""
 	c.mu.Unlock()
 
+	c.app.mu.Lock()
+	local := c.app.cfg.local()
+	c.app.mu.Unlock()
+	if local {
+		c.set("off", "Mode « Sur cet écran » : CasparCG n'est pas lancé, aucune sortie SDI. Les 4 sources s'affichent dans l'interface ; touches 1 à 4 pour passer une source à l'antenne.")
+		return
+	}
 	exe := c.findExe()
 	c.mu.Lock()
 	c.exe = exe
 	c.mu.Unlock()
 	if exe == "" {
-		c.set("absent", "CasparCG introuvable : copier le dossier de CasparCG Server (celui qui contient casparcg.exe) dans le dossier « casparcg » à côté de RegieSim.exe, puis « Journal » → « Relancer CasparCG ». En attendant, le simulateur fonctionne en mode démonstration (aperçus à l'écran, sans sortie SDI).")
+		c.set("absent", "CasparCG introuvable : copier le dossier de CasparCG Server (celui qui contient casparcg.exe) dans le dossier « casparcg » à côté de RegieSim.exe, puis « Journal » → « Relancer CasparCG ». Sans équipement, choisir « Sortie : Sur cet écran » en haut de l'interface.")
 		return
 	}
 	c.set("starting", "Lancement de CasparCG ("+exe+")…")
@@ -586,6 +593,15 @@ func (c *Caspar) stop() {
 			}
 		}
 	}
+}
+
+// Reload : arrêt puis relance, sans relire les scénarios (changement de mode en cours d'émission).
+func (c *Caspar) Reload() {
+	c.life.Lock()
+	defer c.life.Unlock()
+	c.stop()
+	time.Sleep(300 * time.Millisecond)
+	c.start()
 }
 
 func (c *Caspar) Restart() {

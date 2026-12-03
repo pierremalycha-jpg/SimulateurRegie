@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "1.6"
+const version = "1.7"
 
 // ---------- configuration ----------
 
@@ -58,10 +58,12 @@ type Config struct {
 	FootHud        bool     `json:"foot_scorebug"`           // football : score et chrono incrustés sur les 4 caméras
 	FootDetail     int      `json:"foot_detail"`             // football : niveau de détail du stade (agent « Ressources »)
 	FootCommentary bool     `json:"foot_commentary"`         // football : commentaires audio (voix Higgsfield)
+	OutputMode     string   `json:"output_mode"`             // sdi (DeckLink + mélangeur externe) | local (sur cet écran, mélangeur au clavier) | "" : pas encore choisi
+	FadeMs         int      `json:"fade_ms"`                 // mode « sur cet écran » : durée du fondu (ms)
 	Version        int      `json:"config_version"`          // sert à migrer les anciens fichiers config.json
 }
 
-const configVersion = 6
+const configVersion = 7
 
 // migrateConfig met à niveau un config.json écrit par une version précédente.
 func migrateConfig(c *Config) bool {
@@ -87,6 +89,10 @@ func migrateConfig(c *Config) bool {
 	// v5 -> v6 : commentaires du match ; le stade repart au détail 1 (définition un peu réduite), plus léger
 	if c.Version < 6 {
 		c.FootCommentary, c.FootDetail = true, 1
+	}
+	// v6 -> v7 : choix du mode de sortie. Un fichier existant vient de la régie équipée : on garde les sorties SDI.
+	if c.Version < 7 {
+		c.OutputMode, c.FadeMs = modeSDI, 1000
 	}
 	c.Version = configVersion
 	return true
@@ -117,7 +123,8 @@ func defaultConfig() Config {
 		Outputs:       []Output{{"cam1", 1}, {"cam2", 3}, {"cam3", 2}, {"media", 4}},
 		EmbeddedAudio: true, VoiceOutput: "media", SystemAudio: false, ScreenPreview: false,
 		AudioLeadMs: 60, OpenBrowser: true, EnableGPU: true, Quality: "auto", AutoTier: defaultTier, BufferDepth: 6,
-		FootMinutes: 8, FootAutoDraw: true, FootHud: true, FootCommentary: true, FootDetail: 1, Version: configVersion,
+		FootMinutes: 8, FootAutoDraw: true, FootHud: true, FootCommentary: true, FootDetail: 1, FadeMs: 1000, Version: configVersion,
+		OutputMode: "", // premier lancement : l'interface demande comment le simulateur sera utilisé
 	}
 }
 
@@ -164,6 +171,7 @@ type App struct {
 	show    *Show
 	caspar  *Caspar
 	render  renderState
+	mixer   Mixer // mode « sur cet écran » : mélangeur au clavier
 	vmix    bool
 	agents  *Agents
 
@@ -230,6 +238,7 @@ func (a *App) stateJSON() []byte {
 		"camfps":    fps,
 		"vmix":      a.vmix,
 		"render":    a.renderSnapshotLocked(),
+		"mixer":     a.mixer,
 	}
 	a.mu.Unlock()
 	st["show"] = a.show.Snapshot()
@@ -373,6 +382,7 @@ func (a *App) routes() http.Handler {
 			a.show.Pause()
 		case "stop":
 			a.show.Stop()
+			a.mixReset()
 		case "seek":
 			t, _ := b["t"].(float64)
 			a.show.Seek(t)
@@ -381,6 +391,7 @@ func (a *App) routes() http.Handler {
 			if err := a.show.Select(id); err != nil {
 				return err
 			}
+			a.mixReset()
 			a.mu.Lock()
 			ov := a.overlay
 			a.mu.Unlock()
@@ -422,6 +433,35 @@ func (a *App) routes() http.Handler {
 		}
 		return nil
 	})
+	post("/api/mixer", func(b map[string]any) error {
+		if v, ok := b["fade_ms"].(float64); ok {
+			a.mu.Lock()
+			a.cfg.FadeMs = validFade(int(v))
+			a.mu.Unlock()
+			a.saveConfig()
+		}
+		act, _ := b["action"].(string)
+		if act == "" {
+			return nil
+		}
+		src, _ := b["src"].(float64)
+		return a.mixAction(act, int(src), 0)
+	})
+	post("/api/mode", func(b map[string]any) error {
+		m := validOutputMode(fmt.Sprint(b["mode"]))
+		if m == "" {
+			return fmt.Errorf("mode inconnu")
+		}
+		a.mu.Lock()
+		same := a.cfg.OutputMode == m
+		a.cfg.OutputMode = m
+		a.mu.Unlock()
+		a.saveConfig()
+		if !same || m == modeSDI {
+			go a.caspar.Reload() // « sur cet écran » : arrête CasparCG ; « SDI » : le (re)lance (l'émission continue)
+		}
+		return nil
+	})
 	post("/api/overlay", func(b map[string]any) error {
 		a.mu.Lock()
 		if v, ok := b["ident"].(bool); ok {
@@ -457,6 +497,8 @@ func (a *App) routes() http.Handler {
 		c.Version = configVersion
 		c.BufferDepth = int(clamp(float64(c.BufferDepth), 2, 25))
 		c.VoiceOutput = validVoiceOutput(c.VoiceOutput)
+		c.OutputMode = a.cfg.OutputMode // se change avec /api/mode
+		c.FadeMs = validFade(c.FadeMs)
 		c.AutoTier, c.AutoSettled = defaultTier, false // enregistrer les réglages relance le calibrage automatique de la qualité
 		a.cfg = c
 		a.render = newRenderState()
@@ -535,7 +577,7 @@ func main() {
 	if d := os.Getenv("REGIESIM_DIR"); d != "" {
 		dir = d
 	}
-	a := &App{dir: dir, cfg: defaultConfig(), layout: defaultLayout(), render: newRenderState(),
+	a := &App{dir: dir, cfg: defaultConfig(), layout: defaultLayout(), render: newRenderState(), mixer: newMixer(),
 		subs: map[chan []byte]struct{}{}, quit: make(chan struct{})}
 	a.medias = a.path("medias")
 	if err := loadJSON(a.path("config.json"), &a.cfg); err != nil {
@@ -556,9 +598,16 @@ func main() {
 		if oldVersion < 4 {
 			log.Printf("Réglages mis à niveau : tout le son (voix + médias) sort maintenant sur la sortie MÉDIA (SDI 4).")
 		}
-		log.Printf("Réglages mis à niveau : scénario football (match de %d min, nouveau tirage à chaque remise à zéro).", a.cfg.FootMinutes)
+		if oldVersion < 5 {
+			log.Printf("Réglages mis à niveau : scénario football (match de %d min, nouveau tirage à chaque remise à zéro).", a.cfg.FootMinutes)
+		}
+		if oldVersion < 7 {
+			log.Printf("Réglages mis à niveau : sorties SDI gardées. Le mode « Sur cet écran » (sans équipement, mélangeur au clavier) se choisit en haut de l'interface.")
+		}
 		a.saveConfig()
 	}
+	a.cfg.OutputMode = validOutputMode(a.cfg.OutputMode)
+	a.cfg.FadeMs = validFade(a.cfg.FadeMs)
 	if len(a.cfg.Outputs) != 4 || duplicateDevice(a.cfg.Outputs) > 0 {
 		log.Printf("Affectation des sorties incohérente dans config.json : retour au réglage d'origine (CAM 1, 2, 3, MÉDIA sur SDI 1, 2, 3, 4).")
 		a.cfg.Outputs = defaultConfig().Outputs
