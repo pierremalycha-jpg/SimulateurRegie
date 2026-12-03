@@ -287,7 +287,7 @@ function buildSet(scene, showName) {
   const g = new THREE.Group(); scene.add(g);
   // noDepth : couches lumineuses ou d'ombre qui ne doivent rien masquer (absentes de la profondeur du décor) ;
   // soft : celles qui ne sont dessinées qu'avec la version soignée (lueurs, faisceaux : grandes surfaces à mélanger),
-  // pour que la version rapide, refaite pendant qu'on déplace une caméra, reste aussi légère qu'avant
+  // pour que la version rapide, refaite pendant qu'on déplace une caméra, reste légère
   const noDepth = [], soft = [];
   // couche posée à plat (ombre de contact, lueur) : mélangée au sol, sans profondeur
   const decal = (tex, w, d, x, y, z, o = {}) => {
@@ -313,7 +313,7 @@ function buildSet(scene, showName) {
   });
   const top = mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshStandardMaterial({ map: riserTex, roughness: 0.34, metalness: 0.3 }), g, 0, 0.1405, 0); top.rotation.x = -Math.PI / 2; top.castShadow = false;
   const ring = mesh(new THREE.TorusGeometry(R + 0.01, 0.025, 8, 128), lit(0x4fd6ff, 2.2), g, 0, 0.1, 0); ring.rotation.x = Math.PI / 2; ring.castShadow = false;
-  const inner = mesh(new THREE.RingGeometry(R - 0.5, R - 0.455, 128), lit(0x8a5cff, 1.7), g, 0, 0.142, 0); inner.rotation.x = -Math.PI / 2; inner.castShadow = false;
+  const inner = mesh(new THREE.RingGeometry(R - 0.5, R - 0.44, 128), lit(0x8a5cff, 1.7), g, 0, 0.142, 0); inner.rotation.x = -Math.PI / 2; inner.castShadow = false;
   // reflets (version soignée du décor seulement) : le sol, et le dessus du praticable
   const reflectors = [mirror(new THREE.PlaneGeometry(40, 40), 0.002, 0.42, g), mirror(new THREE.CircleGeometry(R - 0.01, 96), 0.1415, 0.34, g)];
 
@@ -405,17 +405,23 @@ function buildSet(scene, showName) {
 
   // plantes : pot clair et longues feuilles en éventail
   const Z = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
-  const leafGeo = new THREE.SphereGeometry(1, 7, 4), greens = [0x2f7d4f, 0x3c9a5f, 0x256b42, 0x4aa868].map((c) => std(c, { roughness: 0.55 }));
+  // les 38 feuilles d'une plante sont fondues en un seul maillage (couleur par sommet) : une commande de dessin au lieu de 38
+  const leafGeo = new THREE.SphereGeometry(1, 7, 4), greens = [0x2f7d4f, 0x3c9a5f, 0x256b42, 0x4aa868].map((c) => new THREE.Color(c));
+  const leafMat = std(0xffffff, { roughness: 0.55, vertexColors: true }), M = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
   for (const s of [-1, 1]) {
     const p = new THREE.Group(); p.position.set(s * 3.7, 0, -2.3); g.add(p);
     mesh(new THREE.CylinderGeometry(0.21, 0.16, 0.44, 28), std(0xd9d4cc, { roughness: 0.45 }), p, 0, 0.22, 0);
     mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.02, 28), std(0x2a2019, { roughness: 0.95 }), p, 0, 0.435, 0);
+    const leaves = [];
     for (let i = 0; i < 38; i++) {
       const a = i * 2.39996 + s, tilt = 0.12 + hash(i * 1.7 + s) * 1.0, len = 0.3 + hash(i * 3.1 + s) * 0.42;
       dir.set(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
-      const leaf = mesh(leafGeo, greens[i % 4], p, dir.x * len * 0.5, 0.44 + dir.y * len * 0.5, dir.z * len * 0.5);
-      leaf.scale.set(0.04 + hash(i + 9) * 0.02, 0.007, len * 0.5); leaf.quaternion.setFromUnitVectors(Z, dir);
+      pos.set(dir.x * len * 0.5, 0.44 + dir.y * len * 0.5, dir.z * len * 0.5); scl.set(0.04 + hash(i + 9) * 0.02, 0.007, len * 0.5);
+      const lg = leafGeo.clone().applyMatrix4(M.compose(pos, q.setFromUnitVectors(Z, dir), scl)), n = lg.attributes.position.count, col = new Float32Array(n * 3), c = greens[i % 4];
+      for (let k = 0; k < n; k++) { col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; }
+      lg.setAttribute('color', new THREE.BufferAttribute(col, 3)); leaves.push(lg);
     }
+    mesh(mergeGeometries(leaves), leafMat, p);
     decal(blob('0,0,0', 0.6), 1.0, 1.0, s * 3.7, 0.004, -2.3);
   }
 
@@ -505,18 +511,17 @@ void main() {
   c += (texture2D(tColor, vUv + dir * 3.231).rgb + texture2D(tColor, vUv - dir * 3.231).rgb) * 0.0703;
   gl_FragColor = vec4(c, 1.0);
 }`;
-// Reflet du sol : couche lumineuse ajoutée par-dessus le sol (qui garde son éclairage et ses ombres). Le reflet est
-// adouci (9 lectures) et plus marqué quand le regard rase le sol, comme sur un vrai sol de plateau ciré.
+// Reflet du sol : couche lumineuse ajoutée par-dessus le sol (qui garde son éclairage et ses ombres). L'image du
+// reflet est rendue floue une fois au précalcul (voir Studio.bake) : un vrai flou, et non des copies décalées qui
+// feraient de fines bandes ; le reflet est plus marqué quand le regard rase le sol, comme sur un sol de plateau ciré.
 const MIRROR = {
   name: 'RefletSol',
-  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, strength: { value: 0.5 }, spread: { value: 0.004 } },
+  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, strength: { value: 0.5 } },
   vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vWorld;
 void main() { vUv = textureMatrix * vec4(position, 1.0); vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float strength; uniform float spread; varying vec4 vUv; varying vec3 vWorld;
-vec3 at(vec2 o) { return texture2DProj(tDiffuse, vec4(vUv.xy + o * spread * vUv.w, vUv.zw)).rgb; }
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float strength; varying vec4 vUv; varying vec3 vWorld;
 void main() {
-  vec3 c = at(vec2(0.0)) * 0.2 + (at(vec2(1.0, 0.0)) + at(vec2(-1.0, 0.0)) + at(vec2(0.0, 1.6)) + at(vec2(0.0, -1.6))) * 0.12
-    + (at(vec2(0.7, 2.6)) + at(vec2(-0.7, 2.6)) + at(vec2(0.7, -2.6)) + at(vec2(-0.7, -2.6))) * 0.08;
+  vec3 c = texture2DProj(tDiffuse, vUv).rgb;
   float graze = 1.0 - clamp(normalize(cameraPosition - vWorld).y, 0.0, 1.0);
   gl_FragColor = vec4(min(c, vec3(3.0)) * strength * mix(0.3, 1.0, graze * graze), 1.0);
 }`,
@@ -527,6 +532,9 @@ function mirror(geo, y, strength, parent) {
   m.material.uniforms.strength.value = strength;
   Object.assign(m.material, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   m.rotation.x = -Math.PI / 2; m.position.y = y; m.visible = false; parent.add(m);
+  // le rendu du reflet est déclenché par Studio.bake (pour pouvoir le rendre flou avant de dessiner le sol), et non
+  // automatiquement au moment où le sol est dessiné
+  m.renderReflet = m.onBeforeRender; m.onBeforeRender = () => {};
   return m;
 }
 
@@ -607,8 +615,9 @@ export class Studio {
     renderer.shadowMap.autoUpdate = false; this.shadowReady = false;
     renderer.autoClear = false; renderer.sortObjects = false; // l'image du décor recouvre tout : inutile d'effacer ou de trier
     const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.32;
-    pm.dispose();
+    const room = new RoomEnvironment();
+    this.envRT = pm.fromScene(room, 0.04); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 0.32;
+    pm.dispose(); room.dispose();
     const gl = renderer.getContext();
     this.hdrType = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.maxSamples = Math.min(4, renderer.capabilities.maxSamples || 0);
@@ -616,7 +625,8 @@ export class Studio {
   }
 
   disposeGpu() {
-    if (this.scene.environment) { this.scene.environment.dispose(); this.scene.environment = null; }
+    // la cible entière (et pas seulement sa texture), sinon il en reste un morceau à chaque retour du football
+    if (this.envRT) { this.envRT.dispose(); this.envRT = null; this.scene.environment = null; }
     if (this.key.shadow.map) { this.key.shadow.map.dispose(); this.key.shadow.map = null; }
     for (const v of Object.values(this.views)) { v.rt.depthTexture.dispose(); v.rt.dispose(); }
     this.views = {};
@@ -657,7 +667,9 @@ export class Studio {
     for (const c of this.layout.cameras) {
       if (c.id === camId) { key += JSON.stringify(c); continue; }
       this._sphere.center.set(c.x, c.h * 0.55, c.z); this._sphere.radius = Math.max(0.9, c.h * 0.6);
-      key += this._frustum.intersectsSphere(this._sphere) ? JSON.stringify(c) : '|-';
+      let seen = this._frustum.intersectsSphere(this._sphere);
+      if (!seen && this.fx) { this._sphere.center.y = -this._sphere.center.y; seen = this._frustum.intersectsSphere(this._sphere); } // son reflet dans le sol
+      key += seen ? JSON.stringify(c) : '|-';
     }
     return key;
   }
@@ -807,8 +819,26 @@ export class Studio {
     // 1) décor complet en lumière linéaire (anticrénelé pour la version soignée) ; les reflets du sol demandent
     //    un second rendu du décor par plan réfléchissant : seulement pour la version soignée
     const fx = !draft && this.fx;
-    for (const r of this.reflectors) r.visible = fx;
+    const pass = (mat, src, dst) => { mat.uniforms.tColor.value = src.texture; this.quad.material = mat; renderer.setRenderTarget(dst); renderer.render(this.quadScene, this.quadCam); };
     for (const o of this.soft) o.visible = !draft;
+    for (const r of this.reflectors) r.visible = false;
+    if (fx) {
+      // image de chaque reflet : à la moitié de la définition de la vue (inutile de faire plus : elle est rendue
+      // floue), avec les autres caméras du plateau ; flou plus large en hauteur, comme sur un sol brillant
+      const rw = Math.ceil(w / 2), rh = Math.ceil(h / 2);
+      const tmpR = new THREE.WebGLRenderTarget(rw, rh, { type: this.hdrType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+      for (const r of this.reflectors) {
+        const rt = r.getRenderTarget(); rt.setSize(rw, rh);
+        r.camera.layers.mask = cam.layers.mask;
+        r.renderReflet(renderer, this.scene, cam); r.visible = false;
+        for (const step of [1, 2.2]) {
+          this.blurMat.uniforms.dir.value.set(0.6 * step / rw, 0); pass(this.blurMat, rt, tmpR);
+          this.blurMat.uniforms.dir.value.set(0, step / rh); pass(this.blurMat, tmpR, rt);
+        }
+      }
+      tmpR.dispose();
+      for (const r of this.reflectors) r.visible = true;
+    }
     renderer.setRenderTarget(hdr); renderer.clear();
     renderer.render(this.scene, cam);
     // 2) profondeur seule (sans les silhouettes d'ombre ni les couches lumineuses, qui ne doivent rien masquer)
@@ -826,7 +856,6 @@ export class Studio {
     if (fx) {
       const bw = Math.ceil(w / 2), bh = Math.ceil(h / 2), opt = { type: this.hdrType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
       glow = new THREE.WebGLRenderTarget(bw, bh, opt); tmp = new THREE.WebGLRenderTarget(bw, bh, opt);
-      const pass = (mat, src, dst) => { mat.uniforms.tColor.value = src.texture; this.quad.material = mat; renderer.setRenderTarget(dst); renderer.render(this.quadScene, this.quadCam); };
       this.brightMat.uniforms.texel.value.set(1 / w, 1 / h); pass(this.brightMat, hdr, glow);
       for (const step of [1, 2.2, 4.5]) {
         this.blurMat.uniforms.dir.value.set(step / bw, 0); pass(this.blurMat, glow, tmp);
